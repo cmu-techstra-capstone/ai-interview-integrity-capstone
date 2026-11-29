@@ -290,7 +290,20 @@ def test_schema_roundtrip_and_golden_contract_keys(sample_video, transcript_path
     if not golden.is_file():
         example = dict(doc)
         example["analysis_id"] = "anl_example0001"
-        example["provenance"] = {**example["provenance"], "analysis_id": "anl_example0001", "video_path": "<fixture>"}
+        # Scrub machine-specific absolute paths: this file is committed, so it must not
+        # carry a developer's home directory or a per-run temp path.
+        example["provenance"] = {
+            **example["provenance"], "analysis_id": "anl_example0001",
+            "video_path": "<fixture>", "metadata_ref": "<fixture>", "transcript_path": "<fixture>",
+        }
+        example["answers"] = [
+            {**answer, "sample_row": {
+                **answer.get("sample_row", {}),
+                **{key: "<fixture>" for key in ("video_reference", "audio_reference", "transcript_path")
+                   if answer.get("sample_row", {}).get(key)},
+            }}
+            for answer in example.get("answers", [])
+        ]
         golden.write_text(json.dumps(example, indent=2, sort_keys=True) + "\n")
     assert golden.is_file()
     assert json.loads(golden.read_text())["schema_version"] == ANALYSIS_SCHEMA_VERSION

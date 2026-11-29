@@ -9,10 +9,7 @@ from typing import Any
 
 from .pcm import PcmChunk
 
-# Google Meet tab audio is a single mixed stream and nothing in this path runs
-# diarization, so we must not assert whose speech a segment is. "unknown" is the
-# only supportable value until a real speaker source exists.
-UNKNOWN_SPEAKER = "unknown"
+from ..datasets.schema import UNKNOWN_SPEAKER  # re-exported: the canonical default
 
 
 class LiveSessionError(Exception):
@@ -65,6 +62,13 @@ class LiveSession:
     buffer_start_seconds: float = 0.0
     session_audio_seconds: float = 0.0
     last_inferred_through_seconds: float = 0.0
+    # Furthest point on the session timeline that has been finalized into the
+    # transcript. Overlap dedupe is judged against this, so speech after it is always
+    # kept even when its wording repeats earlier speech.
+    last_final_end_seconds: float = 0.0
+    # Spans of session audio that were discarded (overload, failed STT). Any metric
+    # whose window crosses one of these is incomplete, not merely quieter.
+    audio_gaps: list[tuple[float, float]] = field(default_factory=list)
     transcript_segments: list[TranscriptUpdate] = field(default_factory=list)
     finalized_text: str = ""
     audio_feature_summary: dict[str, Any] = field(default_factory=dict)
@@ -172,6 +176,15 @@ class LiveSession:
         self.buffered_seconds = len(self.pcm_buffer) / float(bytes_per_second)
         return discarded_seconds
 
+    def record_audio_gap(self, start_seconds: float, end_seconds: float) -> None:
+        """Record discarded audio so later metrics can be marked incomplete."""
+        if end_seconds <= start_seconds:
+            return
+        self.audio_gaps.append((round(float(start_seconds), 3), round(float(end_seconds), 3)))
+
+    def window_crosses_gap(self, start_seconds: float, end_seconds: float) -> bool:
+        return any(gs < end_seconds and ge > start_seconds for gs, ge in self.audio_gaps)
+
     def clear_buffers(self) -> None:
         self.pcm_buffer.clear()
         self.buffered_seconds = 0.0
@@ -183,6 +196,8 @@ class LiveSession:
         self.seen_sequences.clear()
         self.next_expected_sequence = 1
         self.last_inferred_through_seconds = 0.0
+        self.last_final_end_seconds = 0.0
+        self.audio_gaps.clear()
         self.session_audio_seconds = 0.0
         self.bytes_accepted = 0
 

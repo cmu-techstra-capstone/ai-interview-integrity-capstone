@@ -27,6 +27,12 @@ class SchemaError(ValueError):
     """Raised when metadata or a sample violates the dataset schema."""
 
 
+#: Speaker value used when nothing has established who spoke. Google Meet tab audio
+#: is a single mixed stream and no path here runs diarization, so this is the only
+#: supportable default; a real speaker must come from diarization or manual marking.
+UNKNOWN_SPEAKER = "unknown"
+
+
 class AssistanceLabel(str, enum.Enum):
     HUMAN_UNASSISTED = "HUMAN_UNASSISTED"
     AI_ASSISTED = "AI_ASSISTED"

@@ -119,12 +119,17 @@ class LiveProcessor:
         return snap
 
     def _run_inference(self, session: LiveSession, *, force: bool) -> None:
-        tr = self._get_transcriber(session)
-        if tr is None:
-            return
-
         rate = session.target_sample_rate
         bytes_per_sec = rate * 2
+
+        tr = self._get_transcriber(session)
+        if tr is None:
+            # The transcriber could not even be constructed (missing dependency,
+            # missing weights, bad config). Audio keeps arriving regardless, so the
+            # buffer must still be bounded here and not only on transcribe() errors.
+            self._bound_buffer_after_failure(session, bytes_per_sec)
+            return
+
         total_seconds = len(session.pcm_buffer) / float(bytes_per_sec)
         if total_seconds <= 0:
             return
@@ -161,11 +166,24 @@ class LiveProcessor:
             self._bound_buffer_after_failure(session, bytes_per_sec)
             return
 
-        session.audio_feature_summary = summarize_speech_window(
+        summary = summarize_speech_window(
             pcm_window,
             sample_rate=rate,
             session_offset_seconds=window_start,
         )
+        window_end = window_start + window_seconds
+        if session.window_crosses_gap(window_start, window_end):
+            # Audio is missing inside this window, so pause/timing figures measured
+            # across it are not a description of what the candidate did. Mark them
+            # rather than quietly reporting a shorter, quieter answer.
+            summary["incomplete"] = True
+            summary["incomplete_reason"] = "window spans discarded audio"
+            summary["audio_gaps"] = [
+                [gs, ge] for gs, ge in session.audio_gaps if gs < window_end and ge > window_start
+            ]
+        else:
+            summary["incomplete"] = False
+        session.audio_feature_summary = summary
         self._merge_transcript(session, transcript, window_start=window_start)
         session.last_inferred_through_seconds = session.session_audio_seconds
         session.stt_status = "ready"
@@ -186,7 +204,12 @@ class LiveProcessor:
         max_bytes = int(self.config.max_buffer_seconds * bytes_per_sec)
         if len(session.pcm_buffer) <= max_bytes:
             return
+        gap_start = session.buffer_start_seconds
         dropped = session.trim_buffer_tail(max_bytes, bytes_per_second=bytes_per_sec)
+        if dropped > 0:
+            # trim_buffer_tail advanced the anchor, so later timestamps already include
+            # the gap; record its extent so metrics spanning it can be invalidated.
+            session.record_audio_gap(gap_start, gap_start + dropped)
         if dropped > 0 and not any(w.get("code") == "audio_dropped" for w in session.quality_warnings):
             session.quality_warnings.append(
                 {
@@ -236,17 +259,21 @@ class LiveProcessor:
         # Drop quality silence warning once we have words.
         session.quality_warnings = [w for w in session.quality_warnings if w.get("code") != "silence_or_empty"]
 
-        # Deduplicate against already finalized text using a simple suffix/prefix check.
-        new_tokens = [w["text"] for w in words if w["text"]]
-        existing = session.finalized_text.split()
-        deduped = _dedupe_token_suffix(existing, new_tokens)
-        if not deduped:
+        # Deduplicate the OVERLAP only. Successive windows share `overlap_seconds` of
+        # audio, so the same speech is re-transcribed and must not be appended twice.
+        # But text-only dedupe also deletes genuine repetition: a candidate who ends one
+        # window with "yes" and starts the next by saying "yes" again loses a real word,
+        # and a repeated phrase ("lets start again ... lets start again") can vanish
+        # entirely. So a word is only a duplicate if its TIMESTAMP falls inside the
+        # audio we have already transcribed.
+        kept_words = _drop_already_transcribed(
+            words, through_seconds=session.last_final_end_seconds,
+            existing_tokens=session.finalized_text.split(),
+        )
+        if not kept_words:
             return
 
-        # Keep only word metadata for the deduped suffix.
-        keep_n = len(deduped)
-        kept_words = words[-keep_n:] if keep_n <= len(words) else words
-        text = " ".join(deduped)
+        text = " ".join(w["text"] for w in kept_words)
         start = float(kept_words[0]["start"])
         end = float(kept_words[-1]["end"])
         update = TranscriptUpdate(
@@ -257,11 +284,52 @@ class LiveProcessor:
             is_final=True,
             words=kept_words,
         )
+        session.last_final_end_seconds = max(session.last_final_end_seconds, end)
         session.transcript_segments.append(update)
         # Bound segment list growth.
         if len(session.transcript_segments) > 200:
             session.transcript_segments = session.transcript_segments[-200:]
         session.finalized_text = (session.finalized_text + " " + text).strip()
+
+
+def _drop_already_transcribed(
+    words: list[dict[str, Any]],
+    *,
+    through_seconds: float,
+    existing_tokens: list[str],
+    tolerance: float = 0.15,
+) -> list[dict[str, Any]]:
+    """Drop only words we have already transcribed, judged by time and then by text.
+
+    A word is discarded when BOTH hold:
+
+    * its end timestamp lies at or before ``through_seconds`` (plus a small
+      tolerance), i.e. it sits in audio a previous window already covered, and
+    * it continues the token suffix we have already finalized.
+
+    A word after ``through_seconds`` is new speech and is kept whatever it says, so
+    genuine repetition survives. If timestamps are missing the word is kept: losing
+    real speech is worse than a duplicated phrase a reviewer can see.
+    """
+    if not words:
+        return []
+
+    # Leading run of words that fall inside already-transcribed audio.
+    overlap_end = 0
+    for word in words:
+        end = word.get("end")
+        if end is None or float(end) > through_seconds + tolerance:
+            break
+        overlap_end += 1
+    if overlap_end == 0:
+        return words
+
+    overlap_tokens = [w["text"] for w in words[:overlap_end]]
+    remaining = _dedupe_token_suffix(existing_tokens, overlap_tokens)
+    # Whatever the text check could not account for is kept, followed by everything
+    # that lies beyond the already-transcribed region.
+    keep_from_overlap = words[overlap_end - len(remaining):overlap_end] if remaining else []
+    return [*keep_from_overlap, *words[overlap_end:]]
 
 
 def _dedupe_token_suffix(existing: list[str], incoming: list[str]) -> list[str]:

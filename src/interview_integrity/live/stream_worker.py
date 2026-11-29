@@ -48,6 +48,7 @@ class StreamWorkerStats:
     forwarded_chunks: int = 0
     dropped_chunks: int = 0
     dropped_seconds: float = 0.0
+    gaps: list[tuple[float, float]] = field(default_factory=list)
     partial_events: int = 0
     final_events: int = 0
     errors: list[str] = field(default_factory=list)
@@ -58,6 +59,7 @@ class StreamWorkerStats:
             "forwarded_chunks": self.forwarded_chunks,
             "dropped_chunks": self.dropped_chunks,
             "dropped_seconds": round(self.dropped_seconds, 3),
+            "gaps": [list(g) for g in self.gaps],
             "partial_events": self.partial_events,
             "final_events": self.final_events,
             "errors": list(self.errors),
@@ -102,6 +104,11 @@ class LiveStreamWorker:
         # Absolute position (seconds) of audio handed to the transcriber, used only
         # when an adapter reports an event without timestamps.
         self._forwarded_seconds = 0.0
+        # Seconds of audio dropped before reaching the transcriber. Added to the
+        # timeline base so a drop leaves a GAP rather than pulling later speech
+        # earlier by the dropped duration.
+        self._dropped_seconds = 0.0
+        self._gaps: list[tuple[float, float]] = []
         self._utterance_index = 0
         self._current_segment_id: str | None = None
         self.stats = StreamWorkerStats()
@@ -151,8 +158,12 @@ class LiveStreamWorker:
             return True
         except queue.Full:
             seconds = len(pcm) / float(self._bytes_per_second)
+            gap_start = self._timeline_seconds()
             self.stats.dropped_chunks += 1
             self.stats.dropped_seconds += seconds
+            self._dropped_seconds += seconds
+            self._gaps.append((round(gap_start, 3), round(gap_start + seconds, 3)))
+            self.stats.gaps = list(self._gaps)
             self._warn(
                 "audio_dropped",
                 "Transcription fell behind capture; some audio was discarded and is "
@@ -177,6 +188,18 @@ class LiveStreamWorker:
 
     def queue_depth(self) -> int:
         return self._queue.qsize()
+
+    def _timeline_seconds(self) -> float:
+        """Capture-time position: everything forwarded plus everything dropped."""
+        return self._forwarded_seconds + self._dropped_seconds
+
+    @property
+    def gaps(self) -> list[tuple[float, float]]:
+        """Capture-time spans that never reached the transcriber."""
+        return list(self._gaps)
+
+    def crosses_gap(self, start_seconds: float, end_seconds: float) -> bool:
+        return any(gs < end_seconds and ge > start_seconds for gs, ge in self._gaps)
 
     # ------------------------------------------------------------------ internals
 
@@ -235,9 +258,12 @@ class LiveStreamWorker:
             # captured chunk in order, so stream time IS session time. When an
             # adapter omits them we fall back to how much audio we have forwarded,
             # which is the best honest estimate available.
-            forwarded = self._forwarded_seconds
-            start = float(event.start) if event.start is not None else max(0.0, forwarded)
-            end = float(event.end) if event.end is not None else max(start, forwarded)
+            # Adapter timestamps are relative to the audio IT received, which excludes
+            # anything we dropped, so shift them by the dropped total to get capture time.
+            offset = self._dropped_seconds
+            base = self._timeline_seconds()
+            start = (float(event.start) + offset) if event.start is not None else max(0.0, base)
+            end = (float(event.end) + offset) if event.end is not None else max(start, base)
             if end < start:
                 start, end = end, start
 

@@ -20,7 +20,11 @@ import pytest
 
 from interview_integrity.live.fake_stt import FakeLiveTranscriber
 from interview_integrity.live.pcm import PcmChunk
-from interview_integrity.live.processor import LiveProcessor, LiveProcessorConfig
+from interview_integrity.live.processor import (
+    LiveProcessor,
+    LiveProcessorConfig,
+    _drop_already_transcribed,
+)
 from interview_integrity.live.repository import SessionRepository
 from interview_integrity.live.session import UNKNOWN_SPEAKER, LiveSession, LiveSessionError
 from interview_integrity.transcription.adapters.base import ModelNotAvailable
@@ -44,6 +48,10 @@ def pcm(seconds: float, rate: int = RATE) -> PcmChunk:
     n = int(seconds * rate)
     raw = b"".join(struct.pack("<h", 2500 if (i // 40) % 2 == 0 else -2500) for i in range(n))
     return PcmChunk(sample_rate=rate, channels=1, samples=raw, duration_ms=seconds * 1000)
+
+
+def _w(text: str, start: float, end: float) -> dict:
+    return {"text": text, "start": start, "end": end}
 
 
 def new_session(**kw) -> LiveSession:
@@ -138,15 +146,61 @@ def test_overlap_word_timestamps_are_absolute_and_within_their_segment():
         assert segment.text == " ".join(w["text"] for w in segment.words)
 
 
-def test_repeated_identical_windows_are_deduplicated_not_reappended():
-    """A transcriber stuck on one phrase must not grow the transcript forever."""
+def test_overlap_re_transcription_is_deduped_but_later_repeats_are_kept():
+    """Dedupe the shared overlap audio; never delete speech from new audio.
+
+    Supersedes an earlier test that asserted identical windows collapse to a single
+    segment. That rule also deleted genuine repetition, which is the worse failure:
+    we cannot distinguish "the model is stuck on a phrase" from "the candidate said
+    it twice", so the tie is broken in favour of keeping real speech. Unbounded
+    growth is bounded by the 200-segment cap instead.
+    """
+    kept = _drop_already_transcribed(
+        [_w("correct", 6.5, 7.2), _w("yes", 7.2, 8.0), _w("and", 8.3, 8.7)],
+        through_seconds=8.0, existing_tokens="i think that is correct yes".split(),
+    )
+    assert [k["text"] for k in kept] == ["and"], "overlap must not be appended twice"
+
+
+def test_genuinely_repeated_speech_is_retained():
+    """A word repeated just after the transcribed point is new speech, not a duplicate."""
+    kept = _drop_already_transcribed(
+        [_w("yes", 8.5, 9.0), _w("it", 9.0, 9.3), _w("is", 9.3, 9.6)],
+        through_seconds=8.0, existing_tokens="i think that is correct yes".split(),
+    )
+    assert [k["text"] for k in kept] == ["yes", "it", "is"], (
+        "text-only dedupe used to delete the second 'yes'"
+    )
+
+
+def test_a_phrase_repeated_much_later_is_retained_in_full():
+    kept = _drop_already_transcribed(
+        [_w("lets", 120.0, 120.4), _w("start", 120.4, 120.8), _w("again", 120.8, 121.2)],
+        through_seconds=119.0, existing_tokens="one two lets start again".split(),
+    )
+    assert [k["text"] for k in kept] == ["lets", "start", "again"], (
+        "a repeated phrase minutes later used to vanish entirely"
+    )
+
+
+def test_words_without_timestamps_are_kept_rather_than_guessed_away():
+    kept = _drop_already_transcribed(
+        [{"text": "yes", "start": None, "end": None}],
+        through_seconds=8.0, existing_tokens=["yes"],
+    )
+    assert [k["text"] for k in kept] == ["yes"]
+
+
+def test_repeated_windows_through_the_processor_keep_distinct_timestamps():
     session = new_session()
     processor = LiveProcessor(transcriber_factory=lambda _n: FakeLiveTranscriber(words=("same", "words", "again")))
     feed(session, processor, 16)
 
-    texts = [s.text for s in session.transcript_segments]
-    assert len(texts) == 1, f"identical windows must dedupe to one segment, got {texts}"
-    assert session.finalized_text.split().count("same") == 1
+    segments = session.transcript_segments
+    assert segments, "repeated speech must not be erased"
+    starts = [s.start_seconds for s in segments]
+    assert starts == sorted(starts)
+    assert len(segments) <= 200, "segment list must stay bounded"
 
 
 # --------------------------------------------------------------- memory / overload
@@ -211,6 +265,28 @@ def test_unavailable_model_also_bounds_the_buffer():
 
     assert session.stt_status == "unavailable"
     assert len(session.pcm_buffer) / BYTES_PER_SEC <= 8.0 + 1.0
+
+
+def test_transcriber_that_cannot_be_constructed_still_bounds_the_buffer():
+    """Regression: _run_inference returned before the bound when init itself failed.
+
+    Only transcribe() errors were covered, so a missing dependency or bad config let
+    the PCM buffer grow for the whole session.
+    """
+    def explodes(_name):
+        raise RuntimeError("cannot construct transcriber")
+
+    session = new_session()
+    processor = LiveProcessor(
+        config=LiveProcessorConfig(max_buffer_seconds=10.0),
+        transcriber_factory=explodes,
+    )
+    feed(session, processor, 60)
+
+    assert session.stt_status == "failed"
+    resident_seconds = len(session.pcm_buffer) / BYTES_PER_SEC
+    assert resident_seconds <= 10.0 + 1.0, f"buffer grew unbounded: {resident_seconds}s"
+    assert any(w["code"] == "audio_dropped" for w in session.quality_warnings)
 
 
 def test_session_duration_limit_is_explicit_and_reported():

@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Any, Iterable
 
-from .session import UNKNOWN_SPEAKER
+from ..datasets.schema import UNKNOWN_SPEAKER
 
 SCHEMA_VERSION = 1
 
