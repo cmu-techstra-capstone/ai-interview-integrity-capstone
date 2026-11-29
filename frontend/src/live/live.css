@@ -1,0 +1,14 @@
+.live-main { padding: 20px 24px; display: grid; gap: 16px; align-content: start; }
+.live-note { color: #5b6775; font-size: 13px; margin: 4px 0; }
+.live-warn { background: rgba(154, 103, 0, 0.12); color: #7a5200; padding: 6px 10px; border-radius: 6px; font-size: 13px; margin: 6px 0; }
+.live-error { background: rgba(180, 35, 24, 0.1); color: #b42318; padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+.live-fixture { background: rgba(91, 103, 117, 0.14); color: #44505c; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; margin: 6px 0; }
+.live-result { border: 1px solid #d8dee6; border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.live-result.stale { border-style: dashed; opacity: 0.85; }
+.live-result-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.live-actions { display: flex; gap: 8px; margin-top: 8px; }
+.live-field { display: grid; gap: 4px; font-size: 13px; margin: 8px 0; max-width: 320px; }
+.live-chip { background: rgba(154, 103, 0, 0.12); color: #7a5200; border-radius: 4px; padding: 1px 6px; font-size: 11px; }
+.live-video-row { background: rgba(154, 103, 0, 0.05); }
+.live-transcript { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.live-transcript p { margin: 2px 0; }
