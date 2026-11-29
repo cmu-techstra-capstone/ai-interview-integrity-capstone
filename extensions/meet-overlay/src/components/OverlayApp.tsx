@@ -4,6 +4,8 @@ import { useDemoSimulation } from "../demo/useDemoSimulation";
 import { clampPosition, defaultLauncherPosition } from "../content/clamp";
 import { useDraggable } from "../content/useDraggable";
 import { useLiveCapture } from "../live/useLiveCapture";
+import { useStoredSession } from "../live/useStoredSession";
+import { isCaptureActiveStatus } from "../types/capture";
 import { useOfflineAnalysis } from "../offline/useOfflineAnalysis";
 import { OfflineAnalysisPanel } from "../panel/OfflineAnalysisPanel";
 import { CurrentQuestion } from "./CurrentQuestion";
@@ -43,6 +45,10 @@ export function OverlayApp({ onClose, startOpen = false }: OverlayAppProps) {
   const demo = useDemoSimulation();
   const offline = useOfflineAnalysis();
   const live = useLiveCapture();
+  const storedSession = useStoredSession(
+    live.snapshot.reviewSessionId,
+    isCaptureActiveStatus(live.snapshot.status),
+  );
 
   const panelWidth =
     panelSize === "compact"
@@ -358,7 +364,17 @@ export function OverlayApp({ onClose, startOpen = false }: OverlayAppProps) {
                 onStart={() => void live.start()}
                 onStop={() => void live.stop()}
               />
-              <LiveResultsPanel snapshot={live.snapshot} expanded={wide} />
+              <LiveResultsPanel
+                snapshot={live.snapshot}
+                stored={storedSession.stored}
+                storedError={storedSession.error}
+                expanded={wide}
+                onDeleted={() => {
+                  storedSession.clear();
+                  live.resetLocal();
+                  void live.refresh();
+                }}
+              />
             </>
           )}
         </div>

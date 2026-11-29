@@ -66,6 +66,7 @@ export function markCapturing(
       startedAt: opts?.startedAt ?? Date.now(),
       hasActiveStream: true,
       sessionId: opts?.sessionId ?? session.snapshot.sessionId,
+      reviewSessionId: opts?.sessionId ?? session.snapshot.sessionId ?? session.snapshot.reviewSessionId,
       live: opts?.live ?? session.snapshot.live,
       backendConnected: true,
     },
@@ -107,6 +108,7 @@ export function markFromLivePayload(session: CaptureSession, live: LiveSessionPa
       message,
       live,
       sessionId: live.session_id || session.snapshot.sessionId,
+      reviewSessionId: live.session_id || session.snapshot.sessionId || session.snapshot.reviewSessionId,
       backendConnected: true,
       sequence: Math.max(session.snapshot.sequence, (live.next_expected_sequence || 1) - 1),
     },
@@ -148,17 +150,28 @@ export function markError(session: CaptureSession, detail: string): CaptureSessi
   };
 }
 
-export function markInterrupted(session: CaptureSession, detail?: string): CaptureSession {
+/**
+ * Capture was lost (tab closed, stream ended, service worker restarted). The backend keeps what
+ * was saved; this panel keeps the session reviewable but never resumes capture on its own.
+ */
+export function markInterrupted(
+  session: CaptureSession,
+  detail?: string,
+  opts?: { reviewSessionId?: string | null },
+): CaptureSession {
   return {
     snapshot: {
       ...session.snapshot,
       status: CaptureStatus.INTERRUPTED,
       message:
-        detail ||
-        "Capture stopped because the tab closed or the media stream ended.",
+        (detail ||
+          "Capture stopped because the tab closed or the media stream ended.") +
+        " Saved results are kept for review; start a new session to capture again.",
       startedAt: null,
       hasActiveStream: false,
       sessionId: null,
+      reviewSessionId:
+        opts?.reviewSessionId ?? session.snapshot.sessionId ?? session.snapshot.reviewSessionId,
     },
   };
 }
@@ -169,7 +182,8 @@ export function markStopped(session: CaptureSession, detail?: string, live?: Liv
       ...initialCaptureSnapshot(),
       status: CaptureStatus.STOPPED,
       message: detail || "Live audio capture stopped. Audio was not saved to disk.",
-      live: live ?? null,
+      live: live ?? session.snapshot.live ?? null,
+      reviewSessionId: live?.session_id ?? session.snapshot.sessionId ?? session.snapshot.reviewSessionId,
       backendConnected: session.snapshot.backendConnected,
     },
   };

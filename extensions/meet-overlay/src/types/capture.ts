@@ -26,7 +26,10 @@ export type CaptureSnapshot = {
   startedAt: number | null;
   /** True only while an active MediaStream is held in the offscreen document. */
   hasActiveStream: boolean;
+  /** Session being captured right now (null once capture ends). */
   sessionId: string | null;
+  /** Last/current backend session this panel can show or open in the dashboard. */
+  reviewSessionId: string | null;
   sequence: number;
   live: LiveSessionPayload | null;
   backendConnected: boolean | null;
@@ -40,6 +43,7 @@ export function initialCaptureSnapshot(): CaptureSnapshot {
     startedAt: null,
     hasActiveStream: false,
     sessionId: null,
+    reviewSessionId: null,
     sequence: 0,
     live: null,
     backendConnected: null,
@@ -71,4 +75,13 @@ export function captureStatusLabel(status: CaptureStatus): string {
     default:
       return status;
   }
+}
+
+export function isCaptureActiveStatus(status: CaptureStatus): boolean {
+  return (
+    status === CaptureStatus.STARTING ||
+    status === CaptureStatus.CAPTURING ||
+    status === CaptureStatus.TRANSMITTING ||
+    status === CaptureStatus.TRANSCRIBING
+  );
 }

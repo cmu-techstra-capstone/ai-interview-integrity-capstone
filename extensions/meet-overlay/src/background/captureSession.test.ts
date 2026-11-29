@@ -84,3 +84,49 @@ describe("captureSession state machine", () => {
     expect(errored.snapshot.message).toBe("boom");
   });
 });
+
+describe("reviewable sessions (persistence)", () => {
+  const id = "3f2b1c9e-8a4d-4c0e-9b1a-1234567890ab";
+
+  function capturing() {
+    const started = beginStart(createCaptureSession(), 5);
+    if (!started.ok) throw new Error("start failed");
+    return markCapturing(started.session, { sessionId: id });
+  }
+
+  it("keeps one session id for capture, stop and review", () => {
+    const active = capturing();
+    expect(active.snapshot.sessionId).toBe(id);
+    expect(active.snapshot.reviewSessionId).toBe(id);
+    const stopped = markStopped(active);
+    expect(stopped.snapshot.sessionId).toBeNull();
+    expect(stopped.snapshot.reviewSessionId).toBe(id);
+  });
+
+  it("interrupted capture stays reviewable, is not active, and says it was not resumed", () => {
+    const interrupted = markInterrupted(capturing(), "Meet tab closed.");
+    expect(interrupted.snapshot.status).toBe(CaptureStatus.INTERRUPTED);
+    expect(interrupted.snapshot.reviewSessionId).toBe(id);
+    expect(interrupted.snapshot.sessionId).toBeNull();
+    expect(interrupted.snapshot.hasActiveStream).toBe(false);
+    expect(isCaptureActive(interrupted)).toBe(false);
+    expect(interrupted.snapshot.message).toMatch(/start a new session/);
+  });
+
+  it("starting again after an interruption is an explicit new session", () => {
+    const interrupted = markInterrupted(capturing(), "lost");
+    const again = beginStart(interrupted, 5);
+    expect(again.ok).toBe(true);
+    if (!again.ok) return;
+    expect(again.session.snapshot.reviewSessionId).toBeNull();
+    expect(again.session.snapshot.sessionId).toBeNull();
+  });
+
+  it("restart reconciliation can point at the session the backend interrupted", () => {
+    const restarted = markInterrupted(createCaptureSession(), "The extension restarted.", {
+      reviewSessionId: id,
+    });
+    expect(restarted.snapshot.reviewSessionId).toBe(id);
+    expect(isCaptureActive(restarted)).toBe(false);
+  });
+});

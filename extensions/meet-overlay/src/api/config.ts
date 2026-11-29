@@ -3,12 +3,27 @@
 export type ApiClientConfig = {
   apiBaseUrl: string;
   allowedHosts: string[];
+  /** Local review dashboard (Leo's app). Must also be loopback. */
+  dashboardBaseUrl: string;
 };
 
 export const DEFAULT_API_CONFIG: ApiClientConfig = {
   apiBaseUrl: "http://127.0.0.1:8765",
   allowedHosts: ["127.0.0.1", "localhost"],
+  dashboardBaseUrl: "http://127.0.0.1:5173",
 };
+
+/** Dashboard deep link to exactly one stored live session. */
+export function buildDashboardSessionUrl(
+  config: Pick<ApiClientConfig, "dashboardBaseUrl" | "allowedHosts">,
+  sessionId: string,
+): string {
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(sessionId)) {
+    throw new Error("Invalid live session id");
+  }
+  const base = assertLoopbackApiBaseUrl(config.dashboardBaseUrl, config.allowedHosts);
+  return `${base.origin}/#/live/${encodeURIComponent(sessionId)}`;
+}
 
 export function assertLoopbackApiBaseUrl(url: string, allowedHosts: string[]): URL {
   let parsed: URL;

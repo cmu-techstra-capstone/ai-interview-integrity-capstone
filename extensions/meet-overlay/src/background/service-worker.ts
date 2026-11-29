@@ -3,7 +3,7 @@
  */
 
 import { LocalApiClient } from "../api/client";
-import { DEFAULT_API_CONFIG, isSafeRelativePath } from "../api/config";
+import { buildDashboardSessionUrl, DEFAULT_API_CONFIG, isSafeRelativePath } from "../api/config";
 import {
   beginStart,
   createCaptureSession,
@@ -61,7 +61,35 @@ void (async () => {
   captureSession = createCaptureSession();
   stopRequested = false;
   inflightChunk = null;
+  await reconcileLostSessions();
 })();
+
+/**
+ * This worker's memory (and the offscreen capture it tore down above) is gone, but the backend
+ * may still list a session as capturing. Mark it interrupted: results stay reviewable, capture
+ * is never silently resumed, and the user starts a new session explicitly.
+ */
+async function reconcileLostSessions(): Promise<void> {
+  try {
+    const client = new LocalApiClient(await loadApiConfig());
+    const open = await client.liveOpenSessionIds();
+    if (!open || open.length === 0) return;
+    let reviewId: string | null = null;
+    for (const id of open) {
+      const res = await client.liveInterrupt(id, "service_worker_restarted");
+      if (res.ok) reviewId = id;
+    }
+    if (reviewId) {
+      captureSession = markInterrupted(
+        captureSession,
+        "The extension restarted while capturing.",
+        { reviewSessionId: reviewId },
+      );
+    }
+  } catch {
+    /* backend may be down; its own startup sweep interrupts leftover sessions */
+  }
+}
 
 function isMeetUrl(url: string | undefined): boolean {
   return typeof url === "string" && url.startsWith(MEET_ORIGIN);
@@ -94,6 +122,7 @@ async function loadApiConfig(): Promise<typeof DEFAULT_API_CONFIG> {
     return {
       apiBaseUrl: data.apiBaseUrl || DEFAULT_API_CONFIG.apiBaseUrl,
       allowedHosts: data.allowedHosts || DEFAULT_API_CONFIG.allowedHosts,
+      dashboardBaseUrl: data.dashboardBaseUrl || DEFAULT_API_CONFIG.dashboardBaseUrl,
     };
   } catch {
     return DEFAULT_API_CONFIG;
@@ -512,6 +541,59 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
   if (message.type === MessageType.CAPTURE_STATUS) {
     sendResponse(snapshotResponse(captureSession.snapshot));
     return false;
+  }
+
+  if (message.type === MessageType.LIVE_SESSION_GET) {
+    void (async () => {
+      const client = new LocalApiClient(await loadApiConfig());
+      const result = await client.liveGet(message.sessionId);
+      sendResponse(
+        result.ok ? { ok: true, kind: "live_session", live: result.live } : { ok: false, error: result.error },
+      );
+    })();
+    return true;
+  }
+
+  if (message.type === MessageType.LIVE_SESSION_DELETE) {
+    void (async () => {
+      if (isCaptureActive(captureSession) && captureSession.snapshot.sessionId === message.sessionId) {
+        sendResponse({
+          ok: false,
+          error: { code: "session_active", message: "Stop the live session before deleting it." },
+        });
+        return;
+      }
+      const client = new LocalApiClient(await loadApiConfig());
+      const result = await client.liveDelete(message.sessionId);
+      if (result.ok) {
+        if (captureSession.snapshot.reviewSessionId === message.sessionId) {
+          setSession(createCaptureSession());
+        }
+        sendResponse({ ok: true, kind: "done" });
+      } else {
+        sendResponse({ ok: false, error: result.error });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === MessageType.OPEN_DASHBOARD) {
+    void (async () => {
+      try {
+        const url = buildDashboardSessionUrl(await loadApiConfig(), message.sessionId);
+        await chrome.tabs.create({ url });
+        sendResponse({ ok: true, kind: "done" });
+      } catch (err) {
+        sendResponse({
+          ok: false,
+          error: {
+            code: "dashboard_unavailable",
+            message: err instanceof Error ? err.message : "Could not open the dashboard",
+          },
+        });
+      }
+    })();
+    return true;
   }
 
   if (message.type === MessageType.CAPTURE_STOP) {
