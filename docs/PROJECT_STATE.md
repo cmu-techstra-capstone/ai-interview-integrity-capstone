@@ -152,7 +152,7 @@ larger machine is expected to run the heavy validation in §17.
 | Status | What | Result |
 |---|---|---|
 | ✅ Verified locally (dev laptop) | `pytest -q` (mocked STT; no weight download) | **249 passed** (2026-11-01 Phase 4) |
-| ✅ Verified locally | Meet overlay `npm test` + `npm run build` | **25 passed**; dist OK (Meet + loopback API only) |
+| ✅ Verified locally (pre-storedSession) | Meet overlay `npm test` + `npm run build` | **25 passed**; dist OK (Meet + loopback API only); **superseded** — storedSessionState + resultView extensions added on `integration/live-e2e-v2` have not been built or tested |
 | ✅ Verified locally | `docker compose config` | valid (no image built or pulled) |
 | ✅ Verified locally | CLI smoke: `--help`, `stt-list`, `datasets status`, `staged template/validate`, `cache-clean` | OK |
 | ✅ Previously executed | Michigan processed from source (121/121, 0 failures) | on the dev laptop during PRs #3–#4, before the storage-limit rule |
@@ -178,6 +178,7 @@ larger machine is expected to run the heavy validation in §17.
 | ✅ Executed locally | ALLSSTAR paired VAD/prosody comparison, eight arms | Same 862 windows/folds; original metrics reproduced exactly. Silero/prosody SVM: balanced accuracy **0.834**, F1 **0.663**, AUC **0.907**, FPR **12.3%**; exploratory, not an independent test |
 | ✅ Executed locally | Standalone video research | **7 focused tests passed**; two-worker public-clip smoke checks; all 138 MIT videos processed at 2 fps, 95,945 measurements, 0 errors. Full native suite/Docker not rerun. |
 | ❌ Not yet executed | Interview AI-assistance classifier training, staged cohort validation or video/backend integration | Direction/delivery-mode evaluation does not establish AI detection |
+| ❌ Not yet executed | Meet overlay `npm test` + `npm run build` for `storedSessionState` / `resultView` extensions | New files on `integration/live-e2e-v2` (`storedSessionState.ts/.test.ts`, expanded `resultView.test.ts`, `liveSessions.ts`, `LivePage.tsx`, `LiveResultsPanel.tsx`) added 2026-11-29 — no build or test run performed |
 
 Test growth: 62 (PR #1) → 80 (#2) → 83 (#3) → 136 (#4) → 196 (#5).
 
