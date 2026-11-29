@@ -40,19 +40,31 @@ Commits from `71c0b5e` through `d504af2`:
 
 ---
 
+## Verification results (2026-11-29, commit `748df9f`, macOS, Python 3.13.5, Node 20.20.0)
+
+Run by Aditi's agent in a clean worktree.
+
+| Check | Result |
+|---|---|
+| `pytest -q` (`.[dev,api,research-models]`) | **628 passed, 0 failed, 96 skipped** |
+| `extensions/meet-overlay`: `npm ci`, `npm test`, `npm run build` | **81 tests passed (11 files)**; build + dist verification OK |
+| `frontend`: `npm ci`, `npm test`, `npm run build` | **16 tests passed**; `tsc -b` + vite build OK |
+
+Skips in the Python run: ffmpeg/ffprobe not installed on the test machine (most of the 96:
+ingestion, pipeline, staged, storage, STT baseline, transcript baseline) and optional
+`torch` / text-research extras not installed. These paths are **not** covered by this run.
+
 ## What has NOT been verified
 
-The integration work **has not been end-to-end tested**. Specifically:
-
-- **Meet overlay build and tests not run** for the `d504af2` changes:
-  `storedSessionState.ts`, `storedSessionState.test.ts`, expanded `resultView.test.ts`,
-  `liveSessions.ts`, `LivePage.tsx`, `LiveResultsPanel.tsx`, `useStoredSession.ts`,
-  `overlay.css`. Last verified build/test count was 25 (pre-storedSession, Phase 6).
-- **No real faster-whisper inference** run on this laptop (lacks space / weights).
+- Python tests that need **ffmpeg/ffprobe** or **torch** (skipped above).
+- **No real faster-whisper inference** run.
 - **No live Meet walkthrough** performed.
-- **No Python test run** (`pytest`) since `d504af2` was merged.
 - **Research classifier artifacts not bundled** — ALLSSTAR / HANSEN adapters return
   `model_unavailable`. No live audio/text prediction from a real trained artifact.
+- **Model baseline reproduction and improvement are pending.** Improved detection has
+  not been demonstrated.
+
+PR stays **draft** until the items above are verified.
 
 ---
 
