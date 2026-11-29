@@ -1,0 +1,29 @@
+{
+  "_comment": "Streaming STT candidates for 'interview-integrity stt-stream-benchmark'. Hosted candidates are skipped unless --allow-external-upload AND project approval AND the matching API key env var are set. Verify current vendor model identifiers before a real run; see docs/stt-streaming-benchmark.md.",
+  "candidates": [
+    {
+      "name": "faster-whisper-small-int8-streaming",
+      "transcriber": "faster-whisper-small-int8-streaming",
+      "options": {"allow_download": true},
+      "sends_audio_externally": false,
+      "cost_note": "free",
+      "notes": "Local baseline: windowed faster-whisper small/CPU/INT8, final-only (no partials)."
+    },
+    {
+      "name": "deepgram-nova-3-streaming",
+      "transcriber": "deepgram-nova-3-streaming",
+      "options": {"model": "nova-3"},
+      "sends_audio_externally": true,
+      "cost_note": "per audio minute (check current Deepgram pricing)",
+      "notes": "Candidate, not predetermined winner. Needs DEEPGRAM_API_KEY."
+    },
+    {
+      "name": "assemblyai-stt-3.7-realtime",
+      "transcriber": "assemblyai-stt-3.7-realtime",
+      "options": {"speech_model": "assemblyai-stt-3-7-realtime"},
+      "sends_audio_externally": true,
+      "cost_note": "per audio minute (check current AssemblyAI pricing)",
+      "notes": "Candidate, not predetermined winner. Needs ASSEMBLYAI_API_KEY."
+    }
+  ]
+}

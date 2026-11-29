@@ -537,6 +537,60 @@ def run_stt_benchmark(
     return report
 
 
+def run_stt_stream_benchmark(
+    candidates_path: str | Path,
+    *,
+    audio_dir: str | Path,
+    reference_dir: str | Path | None = None,
+    technical_terms_path: str | Path | None = None,
+    chunk_ms: float = 100.0,
+    allow_external_upload: bool = False,
+    finalize_timeout: float = 8.0,
+    report_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Replay local WAV clips at real-time speed into streaming STT candidates and compare.
+
+    ``audio_dir`` holds mono 16-bit PCM WAV clips (use ``audio.extract`` first for
+    video). ``reference_dir`` optionally pairs ``<clip_id>.txt``/``.json`` reference
+    transcripts by file stem (same convention as ``stt-eval``/``stt-benchmark``).
+    ``technical_terms_path`` optionally maps clip_id -> list[str] of domain terms whose
+    recall is scored separately from overall WER.
+    """
+    from .transcription.streaming_benchmark import ReplayClip, load_streaming_candidates, run_streaming_benchmark
+    from .transcription.streaming_registry import create_streaming_transcriber
+
+    candidates = load_streaming_candidates(candidates_path)
+    terms_by_clip: dict[str, list[str]] = {}
+    if technical_terms_path:
+        terms_by_clip = json.loads(Path(technical_terms_path).read_text())
+
+    audio_dir = Path(audio_dir)
+    refs = {}
+    if reference_dir is not None:
+        refs = {
+            p.stem.removesuffix(".transcript"): p
+            for p in Path(reference_dir).iterdir() if p.suffix in (".txt", ".json")
+        }
+    clips = []
+    for p in sorted(audio_dir.glob("*.wav")):
+        clip_id = p.stem
+        reference = SidecarTranscriber(refs[clip_id]).transcribe() if clip_id in refs else None
+        clips.append(ReplayClip(
+            clip_id=clip_id, audio_path=p, reference=reference,
+            technical_terms=tuple(terms_by_clip.get(clip_id, ())),
+        ))
+    if not clips:
+        raise ValueError(f"No .wav clips found in {audio_dir}")
+
+    report = run_streaming_benchmark(
+        candidates, clips, create_streaming_transcriber,
+        chunk_ms=chunk_ms, allow_external_upload=allow_external_upload, finalize_timeout=finalize_timeout,
+    )
+    if report_path:
+        atomic_write_text(report_path, json.dumps(report, indent=2))
+    return report
+
+
 # ----------------------------------------------------------------------------- staged / housekeeping
 
 def staged_template(interview_id: str, participant_id: str, question_bank: str | Path,
