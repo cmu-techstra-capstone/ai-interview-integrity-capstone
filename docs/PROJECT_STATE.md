@@ -1,9 +1,11 @@
 # AI-Powered Interview Integrity Monitoring Platform — Project State
 
 > **Single source of truth for the project's current technical state.**
-> Last updated: **2026-11-12** (integration branch `feature/end-to-end-integration-v1`
-> Phase 6: Meet tab audio → bounded PCM HTTP chunks → localhost FastAPI → STT windows →
-> Live UI transcript; research adapters/Aditi remain unavailable-honest).
+> Last updated: **2026-11-28** (integration branch `integration/live-e2e-v2`, based on
+> `leo/research-on-main`; Phase 7: live streaming transcription wired off the capture
+> request path, durable live sessions, review dashboard on the trunk, research adapters
+> connected to the real trained models and honestly unavailable without artifacts,
+> staged-interview ingestion/coverage/evaluation ready for recordings).
 > Rule: every meaningful change updates this file **in the same PR**. Don't delete past
 > decisions; mark them superseded and say why. If this file and the code disagree, the
 > code wins. Fix this file.
@@ -581,3 +583,117 @@ actually validated and recorded in §5 and §19.
 - Teammate real-STT/Meet guide: docs/LIVE_STT_TEAMMATE_TESTING.md. Real Meet + weights
   not verified on the constrained laptop.
 ```
+
+---
+
+## Phase 7 — live streaming, durable sessions, model wiring (2026-11-28)
+
+Branch `integration/live-e2e-v2`, based on `leo/research-on-main` (which is a
+fast-forward descendant of `main`, so Leo's research is preserved by construction).
+The review dashboard, previously a disjoint history, is ported onto the trunk as
+`frontend/` with Leo's `followup_pattern.v1` video import intact. Nothing is pushed
+or merged.
+
+### What can produce a prediction today
+
+Measured on the development machine, not aspirational:
+
+| Model | Status | Blocked on |
+|---|---|---|
+| Text authorship, TF-IDF + LR | **code and deps ready** | a trained bundle under a trusted root |
+| Audio delivery, Silero/prosody RBF SVM | blocked | trained bundle **and** `silero_vad` + `opensmile` for features |
+| Desklib text challenger | blocked | `torch` + staged weights cache |
+| Local streaming STT, faster-whisper small INT8 | blocked | `faster_whisper` + model weights (~369 MB, not downloaded) |
+
+`numpy`, `scikit-learn` and `scipy` are installed via the new `research-models` extra.
+With no bundle configured, both live research adapters return `model_unavailable` with
+`raw_score: None` — which is the correct output, not a gap to paper over. **No model has
+produced a prediction from a real trained artifact on real interview audio yet.**
+
+### Live transcription
+
+Two modes, selected by `live_transcription_mode`:
+
+* `window` (default, unchanged): batch faster-whisper over accumulated windows, inline
+  in the chunk request. Demo and offline flows behave exactly as before.
+* `stream` (opt-in): `LiveStreamWorker` runs a `StreamingTranscriber` on a background
+  thread fed by a bounded queue. The chunk endpoint enqueues and returns — measured at
+  under 0.25 s for 10 chunks against 2 s of STT work. The default streaming target is
+  the **local** faster-whisper option; Deepgram and AssemblyAI adapters exist but need
+  an API key **and** external-upload authorization, neither of which is granted.
+
+The streaming abstraction is also exercised standalone by `stt-stream-benchmark`.
+A working benchmark is not evidence that the panel uses streaming; the panel uses it
+only when `live_transcription_mode=stream`.
+
+### Correctness fixes (each reproduced before the fix, see `tests/test_live_timeline.py`)
+
+* STT windows were measured from the PCM buffer, which is trimmed after every
+  inference, so every segment after the first claimed to start at `t=0`. Sessions now
+  carry `buffer_start_seconds`, advanced only by `trim_buffer_tail()`.
+* Persisted segments were ordered by `start_s` with a random-uuid tiebreaker and came
+  back shuffled. Order now comes from an explicit per-session `ordinal`.
+* `speaker` was hardcoded `"Candidate"` with no diarization behind it, in backend,
+  persistence, panel and the offline contract. It is now `"unknown"` wherever nothing
+  established the speaker; a real diarized speaker passes through unchanged. This was
+  a value correction inside `analysis.v1`, **not** a new schema version: the shape is
+  unchanged and the only consumer already mapped absent to `"unknown"`.
+* The memory limit compared a lifetime byte counter against 8 MiB, killing healthy
+  sessions after ~4m22s. It now bounds **resident** buffered bytes.
+* Text-only dedupe deleted genuine repetition. It is now timestamp-first: a word is a
+  duplicate only if it ends inside already-transcribed audio.
+* Dropped audio now leaves a **gap**; later timestamps include it, and metrics whose
+  window crosses a gap are marked `incomplete` rather than reported as a quieter answer.
+* A transcriber that failed to **construct** bypassed the buffer bound entirely.
+* Session limits raised to fit a real interview: 90 min cap, 120 min TTL, 15 min idle.
+  See `docs/live-session-limits.md` for the full overload contract.
+
+### Durable sessions
+
+SQLite `SessionRepository` stores transcript segments, evidence, per-target results and
+imported video findings. **Raw audio is never stored.** Stop plus final flush and a
+backend restart preserve stored results; a session left open by a crash becomes
+`interrupted` with its transcript intact, and capture is never silently resumed.
+`data/live_sessions/` is gitignored because it holds participant transcripts.
+
+### Model artifact trust
+
+`metadata.json` and a matching SHA-256 establish **integrity, not provenance**: anyone
+who can write `model.pkl` can write both. Since `pickle.load` executes arbitrary code,
+a bundle loads only from a root declared in `INTERVIEW_INTEGRITY_TRUSTED_MODEL_ROOTS`,
+with **no default** — an unconfigured install can deserialize nothing. Paths resolve
+before comparison, so symlinks and `..` cannot escape. The audio adapter reuses the
+project's EXISTING `audio_baseline` bundle format rather than introducing a second one.
+
+Window policy: that SVM was trained on complete 30 s windows (first 120 s). The live
+path produces ~8 s windows, so the adapter abstains below 30 s of attributable speech
+rather than scoring an unevaluated distribution. Changing the floor requires re-running
+the offline evaluation.
+
+### Staged interviews, ready for recordings
+
+Extends the existing staged tooling; no parallel workflow. `follows_up_on` links a
+follow-up to its parent (validated against dangling parents, cycles, ordering and
+condition drift), `staged coverage` reports per-condition counts and is useful before
+any detector exists, and `staged evaluate` scores a predictions JSONL grouped by
+participant. A headline metric is **withheld**, with the reason printed, when a
+condition is under threshold (10 answers / 4 participants), when synthetic or augmented
+rows were scored, or when any prediction was not from a real trained artifact.
+Abstentions count as abstentions, never as wrong answers.
+
+`evaluation/inputs.py` is the single boundary for model inputs: an **allowlist**, so
+condition labels, the AI model and prompt, the generated AI text and other experiment
+metadata are excluded by construction, and a newly added `InterviewSample` field is
+withheld until someone classifies it deliberately.
+
+See `docs/staged-recording-protocol.md` for the recording and import instructions.
+
+### Verification status
+
+702 Python tests pass, 7 skipped (`torch`, `silero_vad`, optional text-research deps —
+not installed by choice). Extension: `tsc --noEmit` clean, 57 vitest, `vite build` plus
+dist verification. Dashboard: `tsc -b` clean, 16 tests, build OK.
+
+**Not verified:** no real local STT inference (weights absent), no hosted provider, no
+manual Google Meet walkthrough, and no prediction from a real trained artifact on real
+interview audio. None of these may be described as working until they are run.
