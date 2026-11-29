@@ -14,6 +14,13 @@ export type ResultStatus =
   | "failed"
   | "no_result";
 
+/**
+ * One row of `live_model_result.v1` as the backend serialises it.
+ *
+ * `used_real_artifact`, `score_type` and `input_revision` are optional here because the
+ * synthetic `no_result` placeholder the backend emits for an un-analysed target omits them.
+ * A missing `used_real_artifact` is read as "no real artifact", never as a real prediction.
+ */
 export interface LiveResult {
   modality: string;
   target: string;
@@ -24,7 +31,11 @@ export interface LiveResult {
   model_version: string | null;
   window_start_seconds: number | null;
   window_end_seconds: number | null;
+  input_revision?: number | null;
   is_fixture: boolean;
+  /** True only when a real trained artifact on disk produced the score. */
+  used_real_artifact?: boolean;
+  score_type?: string | null;
   raw_score: number | null;
   stale: boolean;
   refreshing?: boolean;
@@ -59,6 +70,8 @@ export interface LiveSession {
   session_audio_seconds: number;
   transcript_segments: LiveSegment[];
   results: LiveResult[];
+  /** Backend-side flag: a re-analysis is in flight. The page reports it, never waits for it. */
+  analysis?: { refreshing: boolean };
   findings_count: number;
   retention: Retention;
 }
@@ -172,44 +185,122 @@ export const statusLabel: Record<string, string> = {
   failed: "Analysis failed",
   no_result: "No result yet",
 };
-export const statusTone = (status: string) =>
-  status === "available" ? "teal" : status === "failed" ? "coral" : status === "model_unavailable" ? "amber" : "neutral";
+/** `known` is false for a status outside the contract enum, which must read as unavailable. */
+export const statusTone = (status: string, known = status in statusLabel) =>
+  !known
+    ? "amber"
+    : status === "available"
+      ? "teal"
+      : status === "failed"
+        ? "coral"
+        : status === "model_unavailable"
+          ? "amber"
+          : "neutral";
 
 export const windowText = (start: number | null, end: number | null) =>
   start == null || end == null
     ? "Covered window: none yet"
     : `Covered window: ${start.toFixed(1)}s–${end.toFixed(1)}s of session audio`;
 
-export function describeResult(r: LiveResult) {
+/**
+ * Contract rule 2 gate. This mirrors `isPresentablePrediction()` in
+ * `extensions/meet-overlay/src/types/liveApi.ts` field for field; the dashboard is a
+ * separate package and cannot import it, so the two must be changed together.
+ */
+export const isPresentablePrediction = (r: LiveResult) =>
+  r.status === "available" &&
+  r.raw_score !== null &&
+  r.is_fixture === false &&
+  r.used_real_artifact === true;
+
+const standInReason = (r: LiveResult) =>
+  r.is_fixture
+    ? "STAND-IN: fixture output, not produced by a real model. Not a model prediction."
+    : "STAND-IN: the backend did not report a real trained artifact for this result " +
+      "(used_real_artifact is false). Not a model prediction.";
+
+/** Final transcript segments whose time overlaps a result's analysed window. */
+export function transcriptSpanFor(
+  r: Pick<LiveResult, "window_start_seconds" | "window_end_seconds">,
+  segments: LiveSegment[] | undefined,
+) {
+  const start = r.window_start_seconds;
+  const end = r.window_end_seconds;
+  const none = { aligned: false, segmentCount: 0, text: "" };
+  if (start == null || end == null)
+    return {
+      ...none,
+      note: "No analysed window was reported, so this result cannot be tied to a transcript span.",
+    };
+  // Same session timeline (seconds, t=0 at the first accepted chunk) as the window.
+  const covered = (segments ?? []).filter(
+    (s) => s.is_final && s.end_seconds >= start && s.start_seconds <= end,
+  );
+  if (!covered.length)
+    return {
+      ...none,
+      note: `Window ${start.toFixed(1)}s–${end.toFixed(1)}s does not overlap any stored final transcript segment.`,
+    };
+  const first = covered[0];
+  const last = covered[covered.length - 1];
+  return {
+    aligned: true,
+    segmentCount: covered.length,
+    text: covered.map((s) => s.text).join(" "),
+    note:
+      `Covers ${covered.length} final transcript segment${covered.length === 1 ? "" : "s"} ` +
+      `(${first.start_seconds.toFixed(1)}s–${last.end_seconds.toFixed(1)}s on the same session timeline).`,
+  };
+}
+
+export function describeResult(r: LiveResult, segments?: LiveSegment[]) {
+  const known = r.status in statusLabel;
   const available = r.status === "available";
+  const presentable = isPresentablePrediction(r);
   const score = available && typeof r.raw_score === "number" && Number.isFinite(r.raw_score) ? r.raw_score : null;
   return {
     key: `${r.modality}:${r.target}`,
     target: humanize(r.target),
-    status: statusLabel[r.status] ?? humanize(r.status),
-    tone: statusTone(r.status),
-    // Missing / insufficient / failed results never expose a label or score.
-    label: available ? r.label : null,
-    rawScore: score,
-    scoreNote:
-      score !== null
-        ? "Raw model output as reported. Not a cheating probability."
+    // Rule 4: an unrecognised status is shown as unavailable, never prettified into a clean result.
+    status: known ? statusLabel[r.status] : `Unavailable (unrecognised status "${r.status}")`,
+    tone: statusTone(r.status, known),
+    unrecognisedStatus: !known,
+    presentable,
+    // Rules 1/2/4: missing / insufficient / failed / fixture / non-real-artifact results
+    // never expose a label or score in the ordinary prediction fields.
+    label: presentable ? r.label : null,
+    rawScore: presentable ? score : null,
+    scoreType: available && r.score_type ? `Score type: ${r.score_type}` : null,
+    scoreNote: presentable
+      ? "Raw model output as reported. Not a cheating probability."
+      : available
+        ? "Not a model prediction. Shown as a stand-in only."
         : "Not scored. Missing or insufficient input is never treated as a low score.",
+    standIn:
+      available && !presentable
+        ? { reason: standInReason(r), labelText: r.label, scoreText: score === null ? null : String(score) }
+        : null,
     model: r.model_id ? `${r.model_id} · ${r.model_version ?? "version not reported"}` : "No model has run",
     window: windowText(r.window_start_seconds, r.window_end_seconds),
+    revision: r.input_revision == null ? "Input revision: not reported" : `Input revision: ${r.input_revision}`,
     stale: r.stale,
     staleText: r.stale
       ? r.refreshing
         ? "Stale: newer input exists; re-analysing…"
         : "Stale: newer input exists that this result does not cover."
       : null,
+    staleReason:
+      r.stale && r.input_revision != null
+        ? `Computed from input revision ${r.input_revision}, which the session has since moved past.`
+        : null,
     fixtureText: r.is_fixture ? "FIXTURE: fixed stand-in output, not produced by a real model." : null,
     evidence: r.evidence,
+    transcriptSpan: segments ? transcriptSpanFor(r, segments) : null,
   };
 }
 
 /** Audio first, then text, then any other modality; modalities are never merged. */
-export function groupByModality(results: LiveResult[]) {
+export function groupByModality(results: LiveResult[], segments?: LiveSegment[]) {
   const order = ["audio", "text"];
   const keys = [...new Set(results.map((r) => r.modality))].sort(
     (a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99),
@@ -217,7 +308,7 @@ export function groupByModality(results: LiveResult[]) {
   return keys.map((k) => ({
     modality: k,
     label: k === "audio" ? "Audio" : k === "text" ? "Transcript text" : humanize(k),
-    results: results.filter((r) => r.modality === k).map(describeResult),
+    results: results.filter((r) => r.modality === k).map((r) => describeResult(r, segments)),
   }));
 }
 
@@ -247,8 +338,14 @@ export function timelineRows(t: Timeline): TimelineRow[] {
     if (it.kind === "transcript") summary = String(d.text ?? "");
     else if (it.kind === "audio_window") summary = `Audio window evidence · speech ${String(d.speech_seconds ?? "n/a")}s`;
     else if (it.kind === "result") {
-      const label = d.status === "available" && d.label ? ` · ${String(d.label)}` : "";
-      summary = `${humanize(String(d.target ?? "result"))}: ${statusLabel[String(d.status)] ?? String(d.status)}${label}${d.is_fixture ? " (fixture)" : ""}`;
+      const status = String(d.status);
+      // Same rule-2 gate as the result cards: a label only appears for a real-artifact
+      // prediction; anything else is suffixed as a stand-in rather than read as a verdict.
+      const presentable =
+        status === "available" && d.raw_score !== null && d.is_fixture === false && d.used_real_artifact === true;
+      const label = presentable && d.label ? ` · ${String(d.label)}` : "";
+      const standIn = status === "available" && !presentable ? " (stand-in, not a model prediction)" : "";
+      summary = `${humanize(String(d.target ?? "result"))}: ${statusLabel[status] ?? `unavailable (unrecognised status "${status}")`}${label}${standIn}`;
     } else if (it.kind === "video_followup") {
       summary = `${String(d.question_id ?? "Answer")}: ${humanize(String(d.status ?? ""))}`;
     } else if (it.kind === "video_event") {
@@ -277,5 +374,20 @@ export function sessionNotice(s: Pick<LiveSession, "status" | "interrupted_reaso
   if (s.status === "interrupted")
     return `Capture was interrupted${s.interrupted_reason ? ` (${humanize(s.interrupted_reason).toLowerCase()})` : ""}. Everything saved before that is shown below. Capture was not resumed.`;
   if (s.status === "active") return "This session is still capturing. Results update as analysis completes.";
+  return null;
+}
+
+/**
+ * Loading / pending line. The page always renders whatever is already stored: a slow fetch
+ * or a pending backend analysis is reported here, never waited for.
+ */
+export function pendingText(
+  session: Pick<LiveSession, "analysis"> | null | undefined,
+  loading: boolean,
+): string | null {
+  if (loading && !session) return "Loading stored session…";
+  if (loading) return "Refreshing stored session…";
+  if (session?.analysis?.refreshing)
+    return "Background analysis is running; results below may be replaced.";
   return null;
 }

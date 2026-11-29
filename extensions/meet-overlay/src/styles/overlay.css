@@ -609,3 +609,11 @@
   background: rgba(91, 103, 117, 0.14);
   color: var(--ii-muted);
 }
+/* A fixture / non-real-artifact value: visibly set apart so it cannot read as a prediction. */
+.ii-standin {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px dashed var(--ii-muted);
+  border-radius: 6px;
+  background: rgba(91, 103, 117, 0.07);
+}

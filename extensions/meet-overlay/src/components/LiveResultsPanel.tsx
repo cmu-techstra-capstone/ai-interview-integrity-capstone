@@ -1,6 +1,12 @@
 import type { CaptureSnapshot } from "../types/capture";
-import { groupResults, sessionNotice, type ResultViewModel } from "../live/resultView";
-import type { LiveAnalysisResult, LiveSessionPayload, LiveTranscriptSegment } from "../types/liveApi";
+import {
+  analysisPendingText,
+  groupResults,
+  sessionNotice,
+  type LiveResultRow,
+  type ResultViewModel,
+} from "../live/resultView";
+import type { LiveSessionPayload, LiveTranscriptSegment } from "../types/liveApi";
 import { LiveSessionActions } from "./LiveSessionActions";
 
 /**
@@ -18,6 +24,8 @@ type Props = {
   /** Stored backend session (same data as the dashboard); preferred over the in-flight snapshot. */
   stored?: LiveSessionPayload | null;
   storedError?: string | null;
+  /** True while a stored-session fetch is in flight. Rendering never waits on it. */
+  storedLoading?: boolean;
   expanded?: boolean;
   onDeleted?: () => void;
 };
@@ -35,19 +43,48 @@ function ResultCard({ vm }: { vm: ResultViewModel }) {
         </span>
       </div>
       {vm.staleText && <p className="ii-badge ii-badge-stale">{vm.staleText}</p>}
+      {vm.staleReasonText && <p className="ii-meta">{vm.staleReasonText}</p>}
       {vm.fixtureText && <p className="ii-badge ii-badge-fixture">{vm.fixtureText}</p>}
+      {/* Contract rule 2: a fixture / non-real-artifact value never appears in the
+          ordinary label and score fields. It is shown here, marked as a stand-in. */}
+      {vm.standIn && (
+        <div className="ii-standin" aria-label="Stand-in value, not a model prediction">
+          <p className="ii-badge ii-badge-fixture">{vm.standIn.reason}</p>
+          {vm.standIn.labelText && <p className="ii-meta">Stand-in label: {vm.standIn.labelText}</p>}
+          {vm.standIn.scoreText && <p className="ii-meta">Stand-in value: {vm.standIn.scoreText}</p>}
+        </div>
+      )}
       {vm.label && <p className="ii-review-label">Label: {vm.label}</p>}
       {vm.rawScoreText && <p className="ii-meta">Raw output: {vm.rawScoreText}</p>}
+      {vm.scoreTypeText && <p className="ii-meta">{vm.scoreTypeText}</p>}
       <p className="ii-notice">{vm.evidence}</p>
       <p className="ii-meta">Model: {vm.modelText}</p>
-      <p className="ii-meta">{vm.windowText}</p>
+      <p className="ii-meta">
+        {vm.windowText} · {vm.revisionText}
+      </p>
+      {vm.transcriptSpan && (
+        <>
+          <p className={vm.transcriptSpan.aligned ? "ii-meta" : "ii-status-warn"}>
+            {vm.transcriptSpan.note}
+          </p>
+          {vm.transcriptSpan.aligned && vm.transcriptSpan.text && (
+            <p className="ii-notice">Transcript in this window: “{vm.transcriptSpan.text}”</p>
+          )}
+        </>
+      )}
       <p className="ii-meta">{vm.scoreNote}</p>
     </article>
   );
 }
 
-function ResultGroups({ results }: { results: LiveAnalysisResult[] | undefined }) {
-  const groups = groupResults(results);
+function ResultGroups({
+  results,
+  segments,
+}: {
+  results: LiveResultRow[] | undefined;
+  segments: LiveTranscriptSegment[];
+}) {
+  const groups = groupResults(results, segments);
   if (!groups.length) {
     return <p className="ii-empty">No analysis targets reported by the backend yet.</p>;
   }
@@ -99,15 +136,28 @@ function TranscriptList({
   );
 }
 
-export function LiveResultsPanel({ snapshot, stored, storedError, expanded = false, onDeleted }: Props) {
+export function LiveResultsPanel({
+  snapshot,
+  stored,
+  storedError,
+  storedLoading = false,
+  expanded = false,
+  onDeleted,
+}: Props) {
   const live = stored ?? snapshot.live;
   const notice = sessionNotice(live);
   const segments = live?.transcript_segments || [];
   const warnings = live?.quality_warnings || [];
   const features = live?.audio_feature_summary;
+  const pending = analysisPendingText(live, storedLoading);
 
   return (
     <div className="ii-live-results">
+      {pending && (
+        <p className="ii-meta" role="status">
+          {pending}
+        </p>
+      )}
       {notice && (
         <p className={notice.tone === "warn" ? "ii-status-warn" : "ii-meta"} role="status">
           {notice.text}
@@ -164,7 +214,7 @@ export function LiveResultsPanel({ snapshot, stored, storedError, expanded = fal
         </section>
       )}
 
-      <ResultGroups results={live?.results} />
+      <ResultGroups results={live?.results} segments={segments} />
 
       <LiveSessionActions
         sessionId={snapshot.reviewSessionId ?? live?.session_id ?? null}

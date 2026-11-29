@@ -368,6 +368,7 @@ export function OverlayApp({ onClose, startOpen = false }: OverlayAppProps) {
                 snapshot={live.snapshot}
                 stored={storedSession.stored}
                 storedError={storedSession.error}
+                storedLoading={storedSession.loading}
                 expanded={wide}
                 onDeleted={() => {
                   storedSession.clear();

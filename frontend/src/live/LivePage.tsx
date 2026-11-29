@@ -6,6 +6,7 @@ import {
   formatTime,
   groupByModality,
   LiveApiError,
+  pendingText,
   retentionLine,
   sessionNotice,
   timelineRows,
@@ -128,21 +129,27 @@ export function LiveSessionDetail({ id }: { id: string }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [offset, setOffset] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       const [s, t] = await Promise.all([api.get(id), api.timeline(id)]);
       setSession(s);
       setTimeline(t);
       setError(null);
     } catch (e) {
+      // A failed refresh keeps whatever is already on screen; it is real stored data.
       setError(errText(e));
+    } finally {
+      setLoading(false);
     }
   }, [api, id]);
 
   useEffect(() => {
     setSession(null);
     setTimeline(null);
+    setLoading(true);
     void load();
   }, [load]);
   const active = session?.status === "active";
@@ -190,16 +197,21 @@ export function LiveSessionDetail({ id }: { id: string }) {
     }
   };
 
-  const groups = useMemo(() => groupByModality(session?.results ?? []), [session]);
+  const groups = useMemo(
+    () => groupByModality(session?.results ?? [], session?.transcript_segments ?? []),
+    [session],
+  );
   const rows = useMemo(() => (timeline ? timelineRows(timeline) : []), [timeline]);
   const banner = session ? sessionNotice(session) : null;
   const closed = session ? session.status !== "active" : false;
+  const pending = pendingText(session, loading);
 
   return (
     <Shell>
       <p><a href="#/live">← All live sessions</a></p>
       {error && <p className="live-error" role="alert">{error}</p>}
-      {!session && !error && <div className="empty">Loading stored session…</div>}
+      {pending && <p className="live-note" role="status">{pending}</p>}
+      {!session && !error && loading && <div className="empty">Loading stored session…</div>}
       {session && (
         <>
           <section className="panel">
@@ -236,11 +248,32 @@ export function LiveSessionDetail({ id }: { id: string }) {
                     <span className={`badge ${r.tone}`}><span className="badge-dot" />{r.status}</span>
                   </div>
                   {r.staleText && <p className="live-warn">{r.staleText}</p>}
+                  {r.staleReason && <p className="live-note">{r.staleReason}</p>}
                   {r.fixtureText && <p className="live-fixture">{r.fixtureText}</p>}
+                  {/* Contract rule 2: a fixture / non-real-artifact value never appears in
+                      the ordinary label and score fields; it is marked as a stand-in. */}
+                  {r.standIn && (
+                    <div className="live-standin">
+                      <p className="live-fixture">{r.standIn.reason}</p>
+                      {r.standIn.labelText && <p className="live-note">Stand-in label: {r.standIn.labelText}</p>}
+                      {r.standIn.scoreText && <p className="live-note">Stand-in value: {r.standIn.scoreText}</p>}
+                    </div>
+                  )}
                   {r.label && <p>Label: <b>{r.label}</b></p>}
                   {r.rawScore !== null && <p>Raw output: {r.rawScore}</p>}
+                  {r.scoreType && <p className="live-note">{r.scoreType}</p>}
                   <p>{r.evidence}</p>
-                  <p className="live-note">Model: {r.model} · {r.window}</p>
+                  <p className="live-note">Model: {r.model} · {r.window} · {r.revision}</p>
+                  {r.transcriptSpan && (
+                    <>
+                      <p className={r.transcriptSpan.aligned ? "live-note" : "live-warn"}>
+                        {r.transcriptSpan.note}
+                      </p>
+                      {r.transcriptSpan.aligned && r.transcriptSpan.text && (
+                        <p className="live-note">Transcript in this window: “{r.transcriptSpan.text}”</p>
+                      )}
+                    </>
+                  )}
                   <p className="live-note">{r.scoreNote}</p>
                 </article>
               ))}
