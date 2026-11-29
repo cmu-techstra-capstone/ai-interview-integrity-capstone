@@ -52,6 +52,16 @@ class TfidfLrAdapter:
     def is_ready(self) -> bool:
         return self._pipeline is not None and self.metadata is not None
 
+    @property
+    def model_version(self) -> str:
+        """Identify the artifact, not the code: the digest is what changed if scores do."""
+        if self.metadata is None:
+            return "unloaded"
+        schema = f"v{self.metadata.schema_version}"
+        if self.artifact_sha256:
+            return f"{schema}+sha256:{self.artifact_sha256[:12]}"
+        return schema
+
     def load(self, bundle_dir: Path, *, trusted_roots: Sequence[Path] | None = None) -> None:
         """Load a bundle from an explicitly trusted root.
 

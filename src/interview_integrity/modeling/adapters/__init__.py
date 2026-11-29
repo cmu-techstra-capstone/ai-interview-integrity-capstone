@@ -1,3 +1,4 @@
+from .audio_delivery import AudioDeliveryAdapter
 from .base import (
     Adapter,
     AdapterSchemaError,
@@ -9,6 +10,7 @@ from .base import (
 
 __all__ = [
     "Adapter",
+    "AudioDeliveryAdapter",
     "AdapterSchemaError",
     "ArtifactMissingError",
     "BundleMetadata",
