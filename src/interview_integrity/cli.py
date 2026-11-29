@@ -251,6 +251,34 @@ def _cmd_stt_stream_benchmark(args):
     return EXIT_OK
 
 
+def _cmd_staged_coverage(args):
+    from .evaluation.conditions import format_coverage
+
+    report = services.staged_coverage(
+        args.dataset, report_path=args.report,
+        min_per_condition=args.min_per_condition, min_participants=args.min_participants,
+    )
+    print(format_coverage(report))
+    return EXIT_OK if report["sufficient_for_headline_metric"] else EXIT_OK
+
+
+def _cmd_staged_evaluate(args):
+    report = services.staged_evaluate(args.dataset, args.predictions, report_path=args.report)
+    for name, row in report["conditions"].items():
+        print(f"{name:<20} answers={row['answers']:<4} scored={row['scored']:<4} "
+              f"abstained={row['abstained']:<4} accuracy={row['accuracy']}")
+    print()
+    if report["headline"]:
+        h = report["headline"]
+        print(f"participant-mean accuracy {h['participant_mean_accuracy']} "
+              f"over {h['participants_scored']} participants / {h['answers_scored']} answers")
+    else:
+        print("no headline metric:")
+        for reason in report["headline_withheld_because"]:
+            print(f"  - {reason}")
+    return EXIT_OK
+
+
 def _cmd_staged_template(args):
     from .staged import parse_condition_args
 
@@ -471,6 +499,19 @@ def build_parser(settings: Settings | None = None) -> argparse.ArgumentParser:
     v = sg_sub.add_parser("validate", help="Protocol checks for staged metadata files (exit 1 on errors)")
     v.add_argument("metadata", nargs="+")
     v.set_defaults(func=_cmd_staged_validate)
+
+    cv = sg_sub.add_parser("coverage", help="Per-condition coverage for a samples JSONL (runs no model)")
+    cv.add_argument("dataset", help="Samples JSONL written by process-batch")
+    cv.add_argument("--min-per-condition", type=int, help="Answers needed per condition")
+    cv.add_argument("--min-participants", type=int, help="Participants needed per condition")
+    cv.add_argument("--report", help="Write the full report as JSON")
+    cv.set_defaults(func=_cmd_staged_coverage)
+
+    ev = sg_sub.add_parser("evaluate", help="Score a predictions JSONL per condition, grouped by participant")
+    ev.add_argument("dataset", help="Samples JSONL written by process-batch")
+    ev.add_argument("--predictions", required=True, help="Predictions JSONL (see services.staged_evaluate)")
+    ev.add_argument("--report", help="Write the full report as JSON")
+    ev.set_defaults(func=_cmd_staged_evaluate)
 
     cc = sub.add_parser("cache-clean", help="Remove stale iic-cache-* temp dirs left by killed runs")
     cc.add_argument("--cache-dir", default=str(settings.cache_dir) if settings.cache_dir else None)

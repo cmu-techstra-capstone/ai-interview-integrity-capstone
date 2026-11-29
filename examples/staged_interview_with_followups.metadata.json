@@ -1,0 +1,57 @@
+{
+  "interview_id": "STG-P001-S01",
+  "participant_id": "P001",
+  "source_dataset": "staged",
+  "recording_id": "STG-P001-S01",
+  "session_notes": "Mock interview, 2026-11-29. Conditions assigned per question before recording. Consent on file.",
+  "questions": [
+    {
+      "question_id": "Q01",
+      "question_text": "Tell me about a time you resolved a conflict on a team.",
+      "question_start": 2.0,
+      "question_end": 7.5,
+      "answer_start": 9.1,
+      "answer_end": 62.4,
+      "assistance_label": "HUMAN_UNASSISTED",
+      "response_notes": "No second screen. Participant answered from memory."
+    },
+    {
+      "question_id": "Q02",
+      "question_text": "What specifically did you say to the teammate who disagreed?",
+      "follows_up_on": "Q01",
+      "question_start": 64.0,
+      "question_end": 68.0,
+      "answer_start": 69.5,
+      "answer_end": 95.0,
+      "assistance_label": "HUMAN_UNASSISTED",
+      "response_notes": "Follow-up to Q01, same condition."
+    },
+    {
+      "question_id": "Q03",
+      "question_text": "How would you design a rate limiter?",
+      "question_start": 100.0,
+      "question_end": 104.2,
+      "answer_start": 111.0,
+      "answer_end": 170.3,
+      "assistance_label": "AI_VERBATIM",
+      "ai_model_used": "<model id the participant used>",
+      "ai_prompt_used": "<exact prompt the participant typed>",
+      "generated_ai_answer": "<the AI output on the participant's second screen>",
+      "response_notes": "Participant read the generated answer aloud."
+    },
+    {
+      "question_id": "Q04",
+      "question_text": "What happens when the limiter itself goes down?",
+      "follows_up_on": "Q03",
+      "question_start": 172.0,
+      "question_end": 176.5,
+      "answer_start": 178.0,
+      "answer_end": 205.0,
+      "assistance_label": "AI_ASSISTED",
+      "ai_model_used": "<model id the participant used>",
+      "ai_prompt_used": "<exact prompt the participant typed>",
+      "generated_ai_answer": "<the AI output on screen>",
+      "response_notes": "Follow-up to Q03. Participant paraphrased rather than read, so AI_ASSISTED not AI_VERBATIM."
+    }
+  ]
+}

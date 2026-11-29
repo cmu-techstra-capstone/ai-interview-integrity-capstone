@@ -182,4 +182,63 @@ def validate_staged(metadata: dict[str, Any]) -> list[ProtocolIssue]:
     for (s1, e1, a), (s2, e2, b) in zip(windows, windows[1:]):
         if s2 < e1:
             add("error", "OVERLAPPING_ANSWERS", f"answer windows of {a} and {b} overlap")
+
+    issues.extend(_validate_followups(meta))
+    return issues
+
+
+def _validate_followups(meta: "RecordingMetadata") -> list[ProtocolIssue]:
+    """A follow-up must point at a real, earlier answer in the same recording.
+
+    Follow-ups are grouped with their parent for evaluation, so a dangling or
+    circular link would silently split a question from its follow-up across
+    partitions, or drop it from per-condition coverage entirely.
+    """
+    issues: list[ProtocolIssue] = []
+    by_id = {q.question_id: q for q in meta.questions}
+    order = {q.question_id: i for i, q in enumerate(meta.questions)}
+
+    for q in meta.questions:
+        parent_id = q.follows_up_on
+        if not parent_id:
+            continue
+        qid = q.question_id
+        if parent_id == qid:
+            issues.append(ProtocolIssue("error", "FOLLOWUP_SELF_REFERENCE",
+                                        f"{qid}: follows_up_on points at itself"))
+            continue
+        parent = by_id.get(parent_id)
+        if parent is None:
+            issues.append(ProtocolIssue(
+                "error", "FOLLOWUP_UNKNOWN_PARENT",
+                f"{qid}: follows_up_on={parent_id!r} is not a question in this recording"))
+            continue
+        if order[parent_id] > order[qid]:
+            issues.append(ProtocolIssue(
+                "error", "FOLLOWUP_OUT_OF_ORDER",
+                f"{qid}: follows_up_on={parent_id!r} appears later in the recording"))
+        if (q.answer_start is not None and parent.answer_end is not None
+                and q.answer_start < parent.answer_end):
+            issues.append(ProtocolIssue(
+                "error", "FOLLOWUP_BEFORE_PARENT",
+                f"{qid}: answer starts before its parent {parent_id} finished"))
+        if (q.assistance_label is not AssistanceLabel.UNKNOWN
+                and parent.assistance_label is not AssistanceLabel.UNKNOWN
+                and q.assistance_label is not parent.assistance_label):
+            issues.append(ProtocolIssue(
+                "warning", "FOLLOWUP_CONDITION_CHANGE",
+                f"{qid}: condition {q.assistance_label.value} differs from its parent "
+                f"{parent_id} ({parent.assistance_label.value}); intended?"))
+
+    # Reject cycles (A -> B -> A) beyond the direct self-reference above.
+    for q in meta.questions:
+        seen, cursor = set(), q.question_id
+        while cursor:
+            if cursor in seen:
+                issues.append(ProtocolIssue("error", "FOLLOWUP_CYCLE",
+                                            f"follows_up_on forms a cycle through {cursor}"))
+                break
+            seen.add(cursor)
+            nxt = by_id.get(cursor)
+            cursor = nxt.follows_up_on if nxt is not None else None
     return issues

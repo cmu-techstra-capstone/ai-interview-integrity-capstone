@@ -591,6 +591,56 @@ def run_stt_stream_benchmark(
     return report
 
 
+def staged_coverage(dataset: str | Path, *, report_path: str | Path | None = None,
+                    min_per_condition: int | None = None,
+                    min_participants: int | None = None) -> dict[str, Any]:
+    """Per-condition coverage for a samples JSONL. Label-aware; runs no model."""
+    from .datasets.io import load_jsonl
+    from .evaluation.conditions import MIN_PARTICIPANTS, MIN_PER_CONDITION, coverage
+
+    samples = load_jsonl(dataset)
+    report = coverage(
+        samples,
+        min_per_condition=MIN_PER_CONDITION if min_per_condition is None else min_per_condition,
+        min_participants=MIN_PARTICIPANTS if min_participants is None else min_participants,
+    )
+    if report_path:
+        atomic_write_text(report_path, json.dumps(report, indent=2))
+    return report
+
+
+def staged_evaluate(dataset: str | Path, predictions_path: str | Path, *,
+                    report_path: str | Path | None = None) -> dict[str, Any]:
+    """Score an existing predictions JSONL against staged condition labels.
+
+    Each prediction row: {interview_id, question_id, status, predicted_label?, score?,
+    model_id?, model_version?, used_real_artifact?}. This never calls a model, so a
+    prediction that did not come from a real trained artifact must say so via
+    ``used_real_artifact: false`` and the headline metric is then withheld.
+    """
+    from .datasets.io import load_jsonl
+    from .evaluation.conditions import Prediction, evaluate
+
+    samples = load_jsonl(dataset)
+    rows = []
+    for line in Path(predictions_path).read_text().splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        d = json.loads(line)
+        rows.append(Prediction(
+            interview_id=str(d["interview_id"]), question_id=str(d["question_id"]),
+            status=str(d.get("status") or "scored"),
+            predicted_label=d.get("predicted_label"), score=d.get("score"),
+            model_id=str(d.get("model_id") or ""), model_version=str(d.get("model_version") or ""),
+            used_real_artifact=bool(d.get("used_real_artifact", False)),
+        ))
+    report = evaluate(samples, rows)
+    if report_path:
+        atomic_write_text(report_path, json.dumps(report, indent=2))
+    return report
+
+
 # ----------------------------------------------------------------------------- staged / housekeeping
 
 def staged_template(interview_id: str, participant_id: str, question_bank: str | Path,
