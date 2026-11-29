@@ -23,6 +23,8 @@ extensions/**/.vite/
 data/raw/*
 data/interim/*
 data/processed/*
+# Live session store (transcripts/results; contains participant content)
+data/live_sessions/
 data/authorized_recordings/*
 !data/raw/.gitkeep
 !data/interim/.gitkeep
