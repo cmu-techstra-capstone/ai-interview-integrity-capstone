@@ -9,6 +9,11 @@ from typing import Any
 
 from .pcm import PcmChunk
 
+# Google Meet tab audio is a single mixed stream and nothing in this path runs
+# diarization, so we must not assert whose speech a segment is. "unknown" is the
+# only supportable value until a real speaker source exists.
+UNKNOWN_SPEAKER = "unknown"
+
 
 class LiveSessionError(Exception):
     def __init__(self, code: str, message: str) -> None:
@@ -25,6 +30,7 @@ class TranscriptUpdate:
     end_seconds: float
     is_final: bool
     words: list[dict[str, Any]] = field(default_factory=list)
+    speaker: str = UNKNOWN_SPEAKER
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -34,7 +40,7 @@ class TranscriptUpdate:
             "end_seconds": self.end_seconds,
             "is_final": self.is_final,
             "words": self.words,
-            "speaker": "Candidate",
+            "speaker": self.speaker,
         }
 
 
@@ -53,6 +59,10 @@ class LiveSession:
     seen_sequences: set[int] = field(default_factory=set)
     pcm_buffer: bytearray = field(default_factory=bytearray)
     buffered_seconds: float = 0.0
+    # Absolute session-audio offset (seconds) of the FIRST byte currently resident
+    # in pcm_buffer. Advanced by trim_buffer_tail() whenever audio is discarded, so
+    # window timestamps stay anchored to the session timeline after trimming.
+    buffer_start_seconds: float = 0.0
     session_audio_seconds: float = 0.0
     last_inferred_through_seconds: float = 0.0
     transcript_segments: list[TranscriptUpdate] = field(default_factory=list)
@@ -99,6 +109,7 @@ class LiveSession:
         chunk: PcmChunk,
         max_session_bytes: int,
         client_rel_start_ms: float | None,
+        max_session_seconds: float | None = None,
     ) -> None:
         if self.status != "active":
             raise LiveSessionError("session_not_active", "Live session is not accepting audio")
@@ -119,21 +130,52 @@ class LiveSession:
         if client_rel_start_ms is not None and client_rel_start_ms < -1.0:
             raise LiveSessionError("invalid_timestamp", "client_rel_start_ms cannot be largely negative")
 
-        next_bytes = self.bytes_accepted + len(chunk.samples)
-        if next_bytes > max_session_bytes:
-            raise LiveSessionError("session_memory_limit", "Live session audio memory limit exceeded")
+        # Bound RAM against what is actually RESIDENT in the buffer. bytes_accepted is a
+        # lifetime counter for reporting only: gating on it used to end a healthy session
+        # after ~4 minutes even though trimming already bounds memory.
+        resident_bytes = len(self.pcm_buffer) + len(chunk.samples)
+        if resident_bytes > max_session_bytes:
+            raise LiveSessionError(
+                "buffer_memory_limit",
+                "Live audio buffer is full (transcription is not keeping up with capture)",
+            )
+        if max_session_seconds is not None and self.session_audio_seconds + chunk.duration_seconds > max_session_seconds:
+            raise LiveSessionError(
+                "session_duration_limit",
+                f"Live session reached its configured maximum duration of {max_session_seconds / 60:.0f} minutes",
+            )
 
         self.seen_sequences.add(sequence)
         self.next_expected_sequence = sequence + 1
         self.pcm_buffer.extend(chunk.samples)
         self.buffered_seconds += chunk.duration_seconds
         self.session_audio_seconds += chunk.duration_seconds
-        self.bytes_accepted = next_bytes
+        self.bytes_accepted += len(chunk.samples)
         self.touch()
+
+    def trim_buffer_tail(self, keep_bytes: int, *, bytes_per_second: int) -> float:
+        """Keep only the last ``keep_bytes`` of audio, advancing the absolute anchor.
+
+        Returns the number of seconds discarded. This is the ONLY place the buffer
+        shrinks, so ``buffer_start_seconds`` can never drift away from the real
+        session timeline.
+        """
+        keep_bytes = max(0, keep_bytes - (keep_bytes % 2))
+        if keep_bytes >= len(self.pcm_buffer):
+            return 0.0
+        discarded_bytes = len(self.pcm_buffer) - keep_bytes
+        discarded_seconds = discarded_bytes / float(bytes_per_second)
+        tail = bytes(self.pcm_buffer[-keep_bytes:]) if keep_bytes else b""
+        self.pcm_buffer.clear()
+        self.pcm_buffer.extend(tail)
+        self.buffer_start_seconds += discarded_seconds
+        self.buffered_seconds = len(self.pcm_buffer) / float(bytes_per_second)
+        return discarded_seconds
 
     def clear_buffers(self) -> None:
         self.pcm_buffer.clear()
         self.buffered_seconds = 0.0
+        self.buffer_start_seconds = 0.0
         self.transcript_segments.clear()
         self.finalized_text = ""
         self.audio_feature_summary.clear()

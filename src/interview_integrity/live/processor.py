@@ -32,6 +32,9 @@ class LiveProcessorConfig:
     target_window_seconds: float = 8.0
     overlap_seconds: float = 2.0
     max_infer_seconds: float = 12.0
+    # Hard ceiling on resident buffered audio. If STT fails or cannot keep up we
+    # trim to this and record a quality warning rather than growing without bound.
+    max_buffer_seconds: float = 30.0
     default_stt_name: str = FASTER_WHISPER_BASELINE_NAME
 
 
@@ -81,14 +84,21 @@ class LiveProcessor:
             log.exception("live STT init failed")
             return None
 
-    def process_after_chunk(self, session: LiveSession, *, force: bool = False) -> dict[str, Any]:
-        """Possibly run STT on the accumulated window; always return a live update payload."""
+    def process_after_chunk(
+        self, session: LiveSession, *, force: bool = False, build: bool = True
+    ) -> dict[str, Any] | None:
+        """Possibly run STT on the accumulated window.
+
+        With ``build=True`` (default) also returns the legacy in-memory payload.
+        The API passes ``build=False``: research analysis is queued in the background
+        and read from the durable store, so it never delays capture/transcription.
+        """
         new_audio = session.session_audio_seconds - session.last_inferred_through_seconds
         should_run = force or new_audio >= self.config.min_infer_seconds
         if should_run and session.pcm_buffer:
             self._run_inference(session, force=force)
 
-        return self.build_response(session)
+        return self.build_response(session) if build else None
 
     def build_response(self, session: LiveSession) -> dict[str, Any]:
         speech_seconds = float(session.audio_feature_summary.get("speech_seconds") or 0.0)
@@ -129,7 +139,9 @@ class LiveProcessor:
             return
 
         pcm_window = bytes(session.pcm_buffer[-window_bytes:])
-        window_start = max(0.0, total_seconds - window_seconds)
+        # Absolute session-timeline start of this window: where the buffer currently
+        # begins, plus however much of the buffer we are NOT sending to STT.
+        window_start = session.buffer_start_seconds + max(0.0, total_seconds - window_seconds)
 
         session.stt_status = "transcribing"
         try:
@@ -140,11 +152,13 @@ class LiveProcessor:
         except ModelNotAvailable as exc:
             session.stt_status = "unavailable"
             session.stt_message = str(exc) or "STT model unavailable"
+            self._bound_buffer_after_failure(session, bytes_per_sec)
             return
         except Exception:  # noqa: BLE001
             session.stt_status = "failed"
             session.stt_message = "Transcription failed"
             log.exception("live transcription failed")
+            self._bound_buffer_after_failure(session, bytes_per_sec)
             return
 
         session.audio_feature_summary = summarize_speech_window(
@@ -157,15 +171,33 @@ class LiveProcessor:
         session.stt_status = "ready"
         session.stt_message = "Transcription updated"
 
-        # Bound RAM: keep only the overlap tail after a successful inference.
-        keep_seconds = self.config.overlap_seconds
-        keep_bytes = int(keep_seconds * bytes_per_sec)
-        keep_bytes -= keep_bytes % 2
-        if len(session.pcm_buffer) > keep_bytes > 0:
-            tail = bytes(session.pcm_buffer[-keep_bytes:])
-            session.pcm_buffer.clear()
-            session.pcm_buffer.extend(tail)
-            session.buffered_seconds = keep_seconds
+        # Bound RAM: keep only the overlap tail after a successful inference. Going
+        # through trim_buffer_tail keeps buffer_start_seconds anchored to the session.
+        session.trim_buffer_tail(
+            int(self.config.overlap_seconds * bytes_per_sec), bytes_per_second=bytes_per_sec
+        )
+
+    def _bound_buffer_after_failure(self, session: LiveSession, bytes_per_sec: int) -> None:
+        """Keep a failing STT from growing the buffer without bound.
+
+        Audio is dropped only once we exceed ``max_buffer_seconds``, and the drop is
+        surfaced as a quality warning: lost audio must never look like silence.
+        """
+        max_bytes = int(self.config.max_buffer_seconds * bytes_per_sec)
+        if len(session.pcm_buffer) <= max_bytes:
+            return
+        dropped = session.trim_buffer_tail(max_bytes, bytes_per_second=bytes_per_sec)
+        if dropped > 0 and not any(w.get("code") == "audio_dropped" for w in session.quality_warnings):
+            session.quality_warnings.append(
+                {
+                    "id": "live-audio-dropped",
+                    "code": "audio_dropped",
+                    "message": (
+                        "Transcription fell behind capture; some audio was discarded and is "
+                        "not represented in the transcript."
+                    ),
+                }
+            )
 
     def _merge_transcript(self, session: LiveSession, transcript: Transcript, *, window_start: float) -> None:
         words = []
