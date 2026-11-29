@@ -178,6 +178,10 @@ def _normalise(target: AnalysisTarget, raw: Any, data: AnalysisInput) -> dict[st
         "window_end_seconds": win[1] if win else None,
         "input_revision": target.revision(data),
         "is_fixture": bool(getattr(raw, "is_fixture", False)),
+        # Provenance must survive persistence: without it the dashboard cannot tell a
+        # fixture result from a real trained-artifact prediction.
+        "used_real_artifact": bool(getattr(raw, "used_real_artifact", False)) and available,
+        "score_type": getattr(raw, "score_type", None) if available else None,
         # Pass through only for real "available" results; missing is None, never 0.
         "raw_score": getattr(raw, "raw_score", None) if available else None,
     }
@@ -197,6 +201,8 @@ def _failed(target: AnalysisTarget, data: AnalysisInput, message: str) -> dict[s
         "window_end_seconds": win[1] if win else None,
         "input_revision": target.revision(data),
         "is_fixture": False,
+        "used_real_artifact": False,
+        "score_type": None,
         "raw_score": None,
     }
 

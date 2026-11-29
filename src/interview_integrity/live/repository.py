@@ -88,6 +88,10 @@ CREATE TABLE IF NOT EXISTS results (
     window_end REAL,
     input_revision INTEGER NOT NULL,
     is_fixture INTEGER NOT NULL DEFAULT 0,
+    -- 1 only when the score came from a real trained artifact on disk. Persisting this
+    -- is what stops a fixture result being shown later as a model prediction.
+    used_real_artifact INTEGER NOT NULL DEFAULT 0,
+    score_type TEXT,
     raw_score REAL,
     created_at REAL NOT NULL
 );
@@ -120,6 +124,12 @@ class RepositoryError(Exception):
 
 def _migrate(db: sqlite3.Connection) -> None:
     """Additive migrations for dev databases created by an earlier build."""
+    rcols = {r["name"] for r in db.execute("PRAGMA table_info(results)")}
+    if rcols and "used_real_artifact" not in rcols:
+        db.execute("ALTER TABLE results ADD COLUMN used_real_artifact INTEGER NOT NULL DEFAULT 0")
+    if rcols and "score_type" not in rcols:
+        db.execute("ALTER TABLE results ADD COLUMN score_type TEXT")
+
     cols = {r["name"] for r in db.execute("PRAGMA table_info(segments)")}
     if cols and "ordinal" not in cols:
         db.execute("ALTER TABLE segments ADD COLUMN ordinal INTEGER NOT NULL DEFAULT 0")
@@ -405,8 +415,9 @@ class SessionRepository:
         with self._lock:
             cur = self._db.execute(
                 "INSERT INTO results(session_id, modality, target, status, label, evidence, model_id, "
-                "model_version, window_start, window_end, input_revision, is_fixture, raw_score, created_at) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "model_version, window_start, window_end, input_revision, is_fixture, "
+                "used_real_artifact, score_type, raw_score, created_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     session_id,
                     result["modality"],
@@ -420,6 +431,8 @@ class SessionRepository:
                     result.get("window_end_seconds"),
                     int(result["input_revision"]),
                     int(bool(result.get("is_fixture"))),
+                    int(bool(result.get("used_real_artifact")) and result.get("status") == "available"),
+                    result.get("score_type"),
                     score,
                     time.time(),
                 ),
@@ -441,8 +454,13 @@ class SessionRepository:
             "window_end_seconds": r["window_end"],
             "input_revision": r["input_revision"],
             "is_fixture": bool(r["is_fixture"]),
+            "used_real_artifact": bool(r["used_real_artifact"]),
+            "score_type": r["score_type"],
             "raw_score": r["raw_score"],
             "created_at": r["created_at"],
+            # Restated on every row: these are authorship/delivery research signals and
+            # must never be rendered as a probability that anyone cheated.
+            "is_cheating_probability": False,
         }
 
     def latest_results(self, session_id: str) -> list[dict[str, Any]]:
