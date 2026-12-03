@@ -559,3 +559,28 @@ def test_unlisted_origin_cannot_delete(client):
     res = client.delete(f"/v1/live/sessions/{sid}", headers={"Origin": "http://127.0.0.1:5173"})
     assert res.status_code == 403
     assert client.get(f"/v1/live/sessions/{sid}").status_code == 200
+
+
+def test_payload_exposes_answers_with_measurements(settings):
+    c = _client(settings, words=MANY_WORDS)
+    sid = _start(c)
+    _feed(c, sid, 6)
+    live = c.get(f"/v1/live/sessions/{sid}").json()["live"]
+    assert isinstance(live["answers"], list)
+    stopped = c.post(f"/v1/live/sessions/{sid}/stop").json()["live"]
+    assert stopped["answers"], "a stopped session with speech has at least one answer"
+    a = stopped["answers"][0]
+    assert a["complete"] is True  # stopped: candidate cannot still be speaking
+    m = a["measurements"]
+    assert m["word_count"] == a["word_count"] and "words_per_minute" in m
+    assert m["self_comparison"]["status"] == "insufficient_baseline"
+    # Survives a backend restart: computed from stored segments, not memory.
+    again = _client(settings).get(f"/v1/live/sessions/{sid}").json()["live"]
+    assert again["answers"] == stopped["answers"]
+
+
+def test_payload_exposes_uncalibrated_signal_score(client):
+    sid = _start(client)
+    _feed(client, sid, 3)
+    sig = client.get(f"/v1/live/sessions/{sid}").json()["live"]["signal_score"]
+    assert sig["calibrated"] is False and sig["status"] == "waiting" and sig["current"] is None

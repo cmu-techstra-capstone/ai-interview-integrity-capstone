@@ -21,6 +21,8 @@ import time
 from typing import Any
 
 from .analysis import AnalysisScheduler, AnalysisTarget, build_results_view
+from .answer_features import answers_view
+from .signal_score import session_signal
 from .repository import SessionRepository
 from .session import LiveSession
 
@@ -176,6 +178,9 @@ class LiveService:
         evidence = self.repo.list_evidence(session_id)
         audio_windows = [e for e in evidence if e["kind"] == "audio_window"]
         open_ = live is not None and row["status"] == "active"
+        answers = answers_view(
+            segments, now_seconds=live.session_audio_seconds if open_ else None, session_open=open_
+        )
         return {
             "session_id": session_id,
             "origin": row["origin"],
@@ -192,6 +197,11 @@ class LiveService:
             "session_audio_seconds": round(live.session_audio_seconds, 3) if open_ else row["audio_seconds"],
             "next_expected_sequence": live.next_expected_sequence if open_ else None,
             "transcript_segments": segments,
+            # Answers split by silence + within-answer delivery measurements, compared
+            # with the candidate's own other answers. Measurements only, not a score.
+            "answers": answers,
+            # Uncalibrated 0-9 delivery signal for the panel gauge. Not a probability of AI use.
+            "signal_score": session_signal(answers),
             "audio_feature_summary": audio_windows[-1]["payload"] if audio_windows else {},
             "evidence_history": evidence,
             "quality_warnings": (list(live.quality_warnings) if open_ else row["quality_warnings"]),

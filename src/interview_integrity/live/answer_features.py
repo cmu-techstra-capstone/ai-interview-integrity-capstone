@@ -17,7 +17,7 @@ import statistics
 from typing import Any, Sequence
 
 from ..features.linguistic import extract_linguistic_features
-from .answers import AnswerWindow
+from .answers import AnswerWindow, segment_answers
 
 LONG_PAUSE_SECONDS = 1.0        # same default as FollowupConfig.long_pause_s
 MIN_BASELINE_ANSWERS = 3        # same default as FollowupConfig.min_answers_for_self_baseline
@@ -91,3 +91,19 @@ def compare_to_self(
 
 def measure_answers(answers: Sequence[AnswerWindow]) -> list[dict[str, Any]]:
     return compare_to_self([measure_answer(a) for a in answers])
+
+
+def answers_view(
+    segments: Sequence[dict[str, Any]], *, now_seconds: float | None, session_open: bool
+) -> list[dict[str, Any]]:
+    """Answers + measurements for a stored session, in the API/panel shape.
+
+    Only final transcript segments are used. For a stopped session every answer is
+    complete (the candidate cannot still be speaking); for an open one, the last answer
+    stays incomplete until ``now_seconds`` is far enough past it.
+    """
+    words = [w for s in segments if s.get("is_final") for w in (s.get("words") or [])]
+    now = now_seconds if session_open else float("inf")
+    answers = segment_answers(words, now_seconds=now)
+    measured = {m["answer_index"]: m for m in measure_answers(answers)}
+    return [{**a.to_dict(), "measurements": measured[a.index]} for a in answers]

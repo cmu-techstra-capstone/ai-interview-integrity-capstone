@@ -8,6 +8,7 @@ import {
 } from "../live/resultView";
 import type { LiveSessionPayload, LiveTranscriptSegment } from "../types/liveApi";
 import { LiveSessionActions } from "./LiveSessionActions";
+import { SignalGauge } from "./SignalGauge";
 
 /**
  * Meet tab audio is a single mixed stream and nothing in the live path runs
@@ -168,6 +169,8 @@ export function LiveResultsPanel({
           {storedError}
         </p>
       )}
+      <SignalGauge signal={live?.signal_score} />
+
       <section className="ii-section" aria-label="Live transcript">
         <div className="ii-section-head">
           <h2>Live transcript</h2>

@@ -617,3 +617,26 @@
   border-radius: 6px;
   background: rgba(91, 103, 117, 0.07);
 }
+
+/* ---- Live signal score gauge (uncalibrated) ---- */
+.ii-gauge-body { display: flex; align-items: center; gap: 12px; }
+.ii-gauge-body svg { width: 100%; max-width: 220px; height: auto; }
+.ii-gauge-band { stroke-linecap: butt; }
+.ii-gauge-low { stroke: #3fae5e; }
+.ii-gauge-mid { stroke: #e3a32b; }
+.ii-gauge-high { stroke: #d6524a; }
+.ii-gauge-tick { font-size: 9px; fill: var(--ii-muted); }
+.ii-gauge-needle { stroke: var(--ii-text); stroke-width: 3; stroke-linecap: round; transition: all 0.6s ease; }
+.ii-gauge-hub { fill: var(--ii-text); stroke: none; }
+.ii-gauge-needle-waiting { stroke: var(--ii-muted); fill: var(--ii-muted); opacity: 0.6; }
+.ii-gauge-readout { display: flex; flex-direction: column; align-items: flex-start; min-width: 92px; }
+.ii-gauge-score { font-size: 32px; font-weight: 700; line-height: 1; }
+.ii-gauge-tone-waiting { color: var(--ii-muted); }
+.ii-gauge-tone-low { color: var(--ii-ok); }
+.ii-gauge-tone-second_look { color: var(--ii-warn); }
+.ii-gauge-tone-high { color: var(--ii-danger); }
+.ii-gauge-band-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ii-muted); }
+.ii-gauge-reasons { margin: 6px 0; padding-left: 18px; font-size: 13px; }
+.ii-gauge-history { display: flex; gap: 4px; list-style: none; margin: 6px 0; padding: 0; flex-wrap: wrap; }
+.ii-gauge-history li { min-width: 22px; padding: 2px 4px; border-radius: 4px; background: var(--ii-bg); border: 1px solid var(--ii-border); font-size: 11px; text-align: center; }
+.ii-gauge-history-wait { color: var(--ii-muted); }

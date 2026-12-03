@@ -1,0 +1,73 @@
+from interview_integrity.live.signal_score import band, score_answer, session_signal
+
+
+def _m(complete=True, status="compared", **feats):
+    defaults = {
+        "long_pauses_per_100_words": (10.0, 10.0),
+        "words_per_minute": (150.0, 150.0),
+        "filler_rate_per_100_words": (5.0, 5.0),
+        "self_corrections_per_100_words": (2.0, 2.0),
+    }
+    defaults.update(feats)
+    return {
+        "complete": complete,
+        "self_comparison": {
+            "status": status, "baseline_answers": 3,
+            "features": {k: {"value": v, "self_median": m} for k, (v, m) in defaults.items()},
+        },
+    }
+
+
+def test_typical_answer_scores_zero():
+    s = score_answer(_m())
+    assert s["status"] == "scored" and s["score"] == 0 and s["band"] == "low"
+
+
+def test_maximally_polished_answer_scores_nine():
+    s = score_answer(_m(
+        long_pauses_per_100_words=(0.0, 10.0), words_per_minute=(300.0, 150.0),
+        filler_rate_per_100_words=(0.0, 5.0), self_corrections_per_100_words=(0.0, 2.0),
+    ))
+    assert s["score"] == 9 and s["band"] == "high"
+    assert s["contributions"][0]["signal"] == "long_pauses_per_100_words"  # biggest weight first
+
+
+def test_less_polished_than_usual_never_goes_negative():
+    s = score_answer(_m(long_pauses_per_100_words=(30.0, 10.0), words_per_minute=(80.0, 150.0)))
+    assert s["score"] == 0
+
+
+def test_waits_for_baseline_and_for_answer_end():
+    assert score_answer(_m(status="insufficient_baseline"))["status"] == "waiting"
+    assert score_answer(_m(complete=False))["reason"] == "answer_in_progress"
+
+
+def test_missing_signal_is_excluded_not_counted_as_zero():
+    m = _m(long_pauses_per_100_words=(0.0, 10.0))
+    m["self_comparison"]["features"]["words_per_minute"] = {"value": None, "self_median": None}
+    s = score_answer(m)
+    assert {c["signal"] for c in s["contributions"]} == {
+        "long_pauses_per_100_words", "filler_rate_per_100_words", "self_corrections_per_100_words"}
+    assert s["score"] == round(9 * 0.35 / 0.70)
+
+
+def test_bands_match_panel():
+    assert [band(i) for i in range(10)] == ["low"] * 4 + ["second_look"] * 2 + ["high"] * 4
+
+
+def test_session_gauge_uses_latest_scored_answer():
+    answers = [
+        {"index": 0, "start_seconds": 0, "end_seconds": 5, "measurements": _m(status="insufficient_baseline")},
+        {"index": 1, "start_seconds": 10, "end_seconds": 15,
+         "measurements": _m(long_pauses_per_100_words=(0.0, 10.0))},
+        {"index": 2, "start_seconds": 20, "end_seconds": 25, "measurements": _m()},
+        {"index": 3, "start_seconds": 30, "end_seconds": 35, "measurements": _m(complete=False)},
+    ]
+    s = session_signal(answers)
+    assert s["calibrated"] is False and s["status"] == "scored"
+    assert s["current"]["answer_index"] == 2 and s["current"]["score"] == 0
+    assert [a["status"] for a in s["answers"]] == ["waiting", "scored", "scored", "waiting"]
+
+
+def test_session_waiting_when_nothing_scored():
+    assert session_signal([])["status"] == "waiting"

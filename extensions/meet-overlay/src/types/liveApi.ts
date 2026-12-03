@@ -103,6 +103,38 @@ export type RetentionInfo = {
   expires_at?: number | null;
 };
 
+export type SignalContribution = {
+  signal: string;
+  label: string;
+  weight: number;
+  value: number;
+  self_median: number;
+  strength: number;
+  points: number;
+};
+
+export type AnswerSignal = {
+  answer_index: number;
+  start_seconds: number;
+  end_seconds: number;
+  status: "scored" | "waiting";
+  reason?: string;
+  baseline_answers?: number;
+  score?: number;
+  band?: "low" | "second_look" | "high";
+  contributions?: SignalContribution[];
+};
+
+/** Uncalibrated 0-9 delivery signal. Never a probability of AI use. */
+export type LiveSignalScore = {
+  score_kind: string;
+  calibrated: false;
+  status: "scored" | "waiting";
+  current: AnswerSignal | null;
+  answers: AnswerSignal[];
+  note: string;
+};
+
 export type LiveSessionPayload = {
   session_id: string;
   status: string;
@@ -113,6 +145,7 @@ export type LiveSessionPayload = {
   session_audio_seconds?: number;
   next_expected_sequence?: number;
   transcript_segments: LiveTranscriptSegment[];
+  signal_score?: LiveSignalScore;
   audio_feature_summary?: Record<string, unknown>;
   quality_warnings?: Array<{ id: string; code: string; message: string }>;
   audio_research?: LiveResearchResult | null;
