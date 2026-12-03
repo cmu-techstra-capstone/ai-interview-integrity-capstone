@@ -29,9 +29,13 @@ export class LocalApiClient {
   readonly config: ApiClientConfig;
   private readonly fetchImpl: FetchLike;
 
-  constructor(config: Partial<ApiClientConfig> = {}, fetchImpl: FetchLike = fetch) {
+  constructor(config: Partial<ApiClientConfig> = {}, fetchImpl?: FetchLike) {
     this.config = { ...DEFAULT_API_CONFIG, ...config };
-    this.fetchImpl = fetchImpl;
+    // The global fetch must be called with the global object as `this`. Storing the bare
+    // function and calling it as `this.fetchImpl(...)` throws "Illegal invocation" in
+    // browsers (incl. MV3 service workers), which the catch blocks below then report as
+    // "Local API is unreachable" without any request being sent.
+    this.fetchImpl = fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
     assertLoopbackApiBaseUrl(this.config.apiBaseUrl, this.config.allowedHosts);
   }
 

@@ -186,3 +186,31 @@ describe("LocalApiClient stored-session calls", () => {
     expect(await down.liveOpenSessionIds()).toBeNull();
   });
 });
+
+describe("LocalApiClient default transport", () => {
+  it("calls the global fetch with a valid receiver (browsers throw 'Illegal invocation' otherwise)", async () => {
+    const calls: string[] = [];
+    // Mimic the browser: fetch rejects any `this` other than the global object / undefined.
+    const strictFetch = function (this: unknown, input: RequestInfo | URL) {
+      if (this !== undefined && this !== globalThis) {
+        throw new TypeError("Failed to execute 'fetch' on 'WorkerGlobalScope': Illegal invocation");
+      }
+      calls.push(String(input));
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: true, live: { session_id: "s1", status: "active", stt_status: "idle", stt_message: null, transcript_segments: [] } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    };
+    vi.stubGlobal("fetch", strictFetch);
+    try {
+      const client = new LocalApiClient();
+      const res = await client.liveStart({ consentConfirmed: true, meetTabConfirmed: true });
+      expect(res.ok).toBe(true);
+      expect(calls).toEqual(["http://127.0.0.1:8765/v1/live/sessions"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

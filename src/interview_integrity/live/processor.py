@@ -42,6 +42,11 @@ def default_transcriber_factory(name: str | None) -> Transcriber:
     if name == "fake-live" or name == "fake":
         return FakeLiveTranscriber()
     selected = name or FASTER_WHISPER_BASELINE_NAME
+    if selected == FASTER_WHISPER_BASELINE_NAME:
+        # Live tab audio has long silences (candidate thinking, interviewer speaking). Without
+        # a voice-activity filter Whisper invents short words ("You") for them, which would
+        # corrupt the pause and speaking-rate measurements. Offline defaults are unchanged.
+        return create_transcriber(selected, vad_filter=True)
     return create_transcriber(selected)
 
 
@@ -340,9 +345,14 @@ def _dedupe_token_suffix(existing: list[str], incoming: list[str]) -> list[str]:
         return incoming
     max_k = min(len(existing), len(incoming))
     for k in range(max_k, 0, -1):
-        if [t.lower() for t in existing[-k:]] == [t.lower() for t in incoming[:k]]:
+        if [_norm(t) for t in existing[-k:]] == [_norm(t) for t in incoming[:k]]:
             return incoming[k:]
     return incoming
+
+
+def _norm(token: str) -> str:
+    """Compare words ignoring case and punctuation ("it's..." == "it's", "Hey," == "hey")."""
+    return "".join(ch for ch in token.lower() if ch.isalnum() or ch == "'").strip("'")
 
 
 def ensure_active(session: LiveSession) -> None:
