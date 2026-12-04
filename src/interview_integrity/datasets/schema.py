@@ -27,6 +27,12 @@ class SchemaError(ValueError):
     """Raised when metadata or a sample violates the dataset schema."""
 
 
+#: Speaker value used when nothing has established who spoke. Google Meet tab audio
+#: is a single mixed stream and no path here runs diarization, so this is the only
+#: supportable default; a real speaker must come from diarization or manual marking.
+UNKNOWN_SPEAKER = "unknown"
+
+
 class AssistanceLabel(str, enum.Enum):
     HUMAN_UNASSISTED = "HUMAN_UNASSISTED"
     AI_ASSISTED = "AI_ASSISTED"
@@ -126,6 +132,10 @@ class QuestionSpec:
     answer_end: float | None = None
     assistance_label: AssistanceLabel = AssistanceLabel.UNKNOWN
     deception_label: DeceptionLabel = DeceptionLabel.UNKNOWN
+    # question_id of the answer this one follows up on, within the same recording.
+    # None for a primary question. Follow-ups are evaluated with their parent, so a
+    # parent and its follow-ups never land in different splits.
+    follows_up_on: str | None = None
     ai_model_used: str | None = None
     ai_prompt_used: str | None = None
     generated_ai_answer: str | None = None
@@ -144,6 +154,7 @@ class QuestionSpec:
             assistance_label=_parse_enum(
                 AssistanceLabel, merged.get("assistance_label"), "assistance_label", AssistanceLabel.UNKNOWN
             ),
+            follows_up_on=(merged.get("follows_up_on") or None),
             deception_label=_parse_enum(
                 DeceptionLabel, merged.get("deception_label"), "deception_label", DeceptionLabel.UNKNOWN
             ),
@@ -251,6 +262,7 @@ CORE_COLUMNS: tuple[str, ...] = (
     "split",
     "assistance_label",
     "deception_label",
+    "follows_up_on",
     "video_reference",
     "video_sha256",
     "audio_reference",
@@ -286,6 +298,8 @@ class InterviewSample:
     split: str | None = None
     assistance_label: AssistanceLabel = AssistanceLabel.UNKNOWN
     deception_label: DeceptionLabel = DeceptionLabel.UNKNOWN
+    # question_id this answer follows up on, within the same recording (None = primary).
+    follows_up_on: str | None = None
     video_reference: str | None = None  # local path or remote URI of the source video
     video_sha256: str | None = None
     audio_reference: str | None = None

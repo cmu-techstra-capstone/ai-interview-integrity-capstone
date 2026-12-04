@@ -167,6 +167,7 @@ def _process_question(
         augmentation=meta.augmentation,
         assistance_label=q.assistance_label,
         deception_label=q.deception_label,
+        follows_up_on=q.follows_up_on,
         video_reference=ingested.video.path,
         video_sha256=ingested.video.sha256,
         audio_reference=ingested.audio.path,

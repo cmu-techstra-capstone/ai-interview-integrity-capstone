@@ -88,7 +88,8 @@ export function mapTranscriptSegments(doc: OfflineAnalysisDocument): TranscriptS
   if (!answer) return [];
   return answer.transcript_segments.map((seg) => ({
     id: seg.id,
-    speaker: seg.speaker || "Candidate",
+    // Never invent an attribution: an absent speaker stays unknown.
+    speaker: seg.speaker || "unknown",
     startSeconds: seg.start_seconds ?? answer.answer_start ?? 0,
     text: seg.text,
   }));

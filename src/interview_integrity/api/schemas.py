@@ -109,3 +109,25 @@ class LiveChunkRequest(BaseModel):
         if cleaned != "pcm_s16le":
             raise ValueError("Only encoding=pcm_s16le is supported")
         return cleaned
+
+
+class LiveInterruptRequest(BaseModel):
+    reason: str = Field(default="client_reported_capture_lost", max_length=128)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, value: str) -> str:
+        return value.strip() or "client_reported_capture_lost"
+
+
+class VideoFindingsRequest(BaseModel):
+    """Post-interview ``followup_pattern.v1`` analysis to attach to a finished live session."""
+
+    analysis: dict[str, Any]
+    offset_seconds: float | None = Field(
+        default=None,
+        description="Seconds to add to recording time to place it on the live session timeline. "
+        "Omit when unknown: findings are then shown as unaligned.",
+        ge=-86400,
+        le=86400,
+    )

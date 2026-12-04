@@ -569,3 +569,263 @@
   padding-top: 8px;
   border-top: 1px dashed var(--ii-border);
 }
+
+/* Stored live results: stale / fixture / status styling */
+.ii-result {
+  border: 1px solid var(--ii-border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin: 6px 0;
+  background: var(--ii-surface);
+}
+.ii-result h3 {
+  margin: 0;
+  font-size: 13px;
+}
+.ii-result-stale {
+  border-style: dashed;
+  opacity: 0.85;
+}
+.ii-pill-ok {
+  background: rgba(31, 122, 76, 0.12);
+  color: var(--ii-ok);
+}
+.ii-pill-warn {
+  background: rgba(154, 103, 0, 0.12);
+  color: var(--ii-warn);
+}
+.ii-badge {
+  margin: 4px 0;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ii-badge-stale {
+  background: rgba(154, 103, 0, 0.12);
+  color: var(--ii-warn);
+}
+.ii-badge-fixture {
+  background: rgba(91, 103, 117, 0.14);
+  color: var(--ii-muted);
+}
+/* A fixture / non-real-artifact value: visibly set apart so it cannot read as a prediction. */
+.ii-standin {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px dashed var(--ii-muted);
+  border-radius: 6px;
+  background: rgba(91, 103, 117, 0.07);
+}
+
+/* ---- Live signal score gauge (uncalibrated) ---- */
+.ii-gauge-body { display: flex; align-items: center; gap: 12px; }
+.ii-gauge-body svg { width: 100%; max-width: 220px; height: auto; }
+.ii-gauge-band { stroke-linecap: butt; }
+.ii-gauge-low { stroke: #3fae5e; }
+.ii-gauge-mid { stroke: #e3a32b; }
+.ii-gauge-high { stroke: #d6524a; }
+.ii-gauge-tick { font-size: 9px; fill: var(--ii-muted); }
+.ii-gauge-needle { stroke: var(--ii-text); stroke-width: 3; stroke-linecap: round; transition: all 0.6s ease; }
+.ii-gauge-hub { fill: var(--ii-text); stroke: none; }
+.ii-gauge-needle-waiting { stroke: var(--ii-muted); fill: var(--ii-muted); opacity: 0.6; }
+.ii-gauge-readout { display: flex; flex-direction: column; align-items: flex-start; min-width: 92px; }
+.ii-gauge-score { font-size: 32px; font-weight: 700; line-height: 1; }
+.ii-gauge-tone-waiting { color: var(--ii-muted); }
+.ii-gauge-tone-low { color: var(--ii-ok); }
+.ii-gauge-tone-second_look { color: var(--ii-warn); }
+.ii-gauge-tone-high { color: var(--ii-danger); }
+.ii-gauge-band-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ii-muted); }
+.ii-gauge-reasons { margin: 6px 0; padding-left: 18px; font-size: 13px; }
+.ii-gauge-history { display: flex; gap: 4px; list-style: none; margin: 6px 0; padding: 0; flex-wrap: wrap; }
+.ii-gauge-history li { min-width: 22px; padding: 2px 4px; border-radius: 4px; background: var(--ii-bg); border: 1px solid var(--ii-border); font-size: 11px; text-align: center; }
+.ii-gauge-history-wait { color: var(--ii-muted); }
+
+/* ---- Resizable panel: drag the bottom-right corner ---- */
+.ii-panel,
+.ii-panel-wide {
+  resize: both;
+  min-width: 300px;
+  min-height: 220px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+}
+.ii-panel .ii-body { flex: 1 1 auto; min-height: 0; }
+
+/* ---- Simplified live view ---- */
+.ii-block-btn { width: 100%; padding: 10px 12px; font-size: 14px; font-weight: 600; }
+.ii-capture .ii-consent { margin: 8px 0 10px; }
+.ii-live-dot {
+  display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--ii-danger); margin-right: 5px; vertical-align: middle;
+  animation: ii-pulse 1.4s ease-in-out infinite;
+}
+@keyframes ii-pulse { 50% { opacity: 0.25; } }
+.ii-followup-list { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+.ii-followup-list li { font-size: 14px; line-height: 1.4; }
+.ii-followup-list li span { display: block; }
+.ii-link-btn {
+  background: none; border: none; padding: 0; margin-top: 2px;
+  color: var(--ii-primary); font-size: 12px; cursor: pointer; text-decoration: underline;
+}
+.ii-details { border: 1px solid var(--ii-border); border-radius: 12px; background: var(--ii-surface); }
+.ii-details > summary {
+  cursor: pointer; padding: 10px 14px; font-size: 13px; font-weight: 600; color: var(--ii-muted);
+}
+.ii-details-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 12px; }
+.ii-session-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--ii-muted); padding: 0 4px; }
+.ii-session-links .ii-link-btn { margin-top: 0; }
+.ii-link-danger { color: var(--ii-danger); }
+
+/* =====================================================================
+   Visual refresh (live panel). Scoped under .ii-root so it wins over the
+   generic ".ii-root button { color: inherit }" rule that made the blue
+   Start button render with dark text.
+   ===================================================================== */
+:host {
+  --ii-bg: #f4f6fb;
+  --ii-surface: #ffffff;
+  --ii-border: #e3e8f0;
+  --ii-text: #172033;
+  --ii-muted: #5d6b82;
+  --ii-primary: #3b5bdb;
+  --ii-primary-hover: #2f4bc0;
+  --ii-shadow: 0 18px 48px rgba(17, 24, 39, 0.22), 0 2px 6px rgba(17, 24, 39, 0.08);
+  --ii-radius: 18px;
+  --ii-focus: 0 0 0 3px rgba(59, 91, 219, 0.35);
+  --ii-ok: #2f9e44;
+  --ii-warn: #e67700;
+  --ii-danger: #e03131;
+}
+
+.ii-root { font-size: 14px; }
+.ii-root .ii-panel { border: 1px solid rgba(255, 255, 255, 0.6); }
+
+/* Header */
+.ii-root .ii-header {
+  padding: 12px 12px 12px 14px;
+  background: linear-gradient(135deg, #3b5bdb 0%, #5f3dc4 100%);
+  border-bottom: none;
+  color: #fff;
+}
+.ii-root .ii-brand-badge {
+  width: 32px; height: 32px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.18); color: #fff; font-size: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+.ii-root .ii-brand-text strong { font-size: 15px; font-weight: 700; color: #fff; }
+.ii-root .ii-brand-text span { font-size: 12px; color: rgba(255, 255, 255, 0.8); }
+.ii-root .ii-demo-badge { display: none; }
+.ii-root .ii-icon-btn { color: rgba(255, 255, 255, 0.85); }
+.ii-root .ii-icon-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+
+/* Body and cards */
+.ii-root .ii-body { padding: 14px; gap: 12px; }
+.ii-root .ii-section {
+  border: 1px solid var(--ii-border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+}
+.ii-root .ii-section-head { margin-bottom: 10px; }
+.ii-root .ii-section-head h2 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ii-text);
+}
+.ii-root .ii-pill { font-size: 11px; padding: 4px 10px; font-weight: 600; }
+.ii-root .ii-pill-live { background: #ebfbee; color: var(--ii-ok); border-color: #b2f2bb; }
+.ii-root .ii-pill-muted { background: #f1f3f5; color: var(--ii-muted); border-color: var(--ii-border); }
+.ii-root .ii-empty,
+.ii-root .ii-meta { font-size: 13px; }
+
+/* Buttons: white text on solid colour; disabled is clearly grey, not faded blue */
+.ii-root .ii-primary,
+.ii-root .ii-danger {
+  border: none;
+  border-radius: 10px;
+  color: #fff;
+  font-weight: 650;
+  transition: background 0.15s ease, transform 0.05s ease;
+}
+.ii-root .ii-primary { background: var(--ii-primary); }
+.ii-root .ii-primary:hover:not(:disabled) { background: var(--ii-primary-hover); }
+.ii-root .ii-danger { background: var(--ii-danger); }
+.ii-root .ii-danger:hover:not(:disabled) { background: #c92a2a; }
+.ii-root .ii-primary:active:not(:disabled),
+.ii-root .ii-danger:active:not(:disabled) { transform: translateY(1px); }
+.ii-root .ii-primary:disabled,
+.ii-root .ii-danger:disabled {
+  background: #e9ecef;
+  color: #868e96;
+  opacity: 1;
+  cursor: not-allowed;
+}
+.ii-root .ii-block-btn { padding: 12px 14px; font-size: 15px; }
+
+/* Consent */
+.ii-root .ii-capture .ii-consent {
+  font-size: 13px;
+  padding: 10px 12px;
+  background: #f8f9fc;
+  border: 1px solid var(--ii-border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.ii-root .ii-consent input { width: 16px; height: 16px; accent-color: var(--ii-primary); }
+
+/* Gauge */
+.ii-root .ii-gauge-score { font-size: 44px; font-weight: 800; letter-spacing: -0.03em; }
+.ii-root .ii-gauge-band-label { font-size: 12px; }
+.ii-root .ii-gauge-tone-low { color: var(--ii-ok); }
+.ii-root .ii-gauge-tone-second_look { color: var(--ii-warn); }
+.ii-root .ii-gauge-tone-high { color: var(--ii-danger); }
+.ii-root .ii-gauge-low { stroke: #51cf66; }
+.ii-root .ii-gauge-mid { stroke: #fcc419; }
+.ii-root .ii-gauge-high { stroke: #ff6b6b; }
+.ii-root .ii-gauge-tick { font-size: 9px; fill: #868e96; }
+.ii-root .ii-gauge-reasons { font-size: 13px; color: var(--ii-text); margin: 8px 0 4px; }
+.ii-root .ii-gauge-reasons li { margin-bottom: 2px; }
+.ii-root .ii-gauge-history li {
+  border-radius: 6px; border-color: var(--ii-border); background: #f8f9fc; font-weight: 600;
+}
+.ii-gauge-legend {
+  display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px;
+  font-size: 12px; color: var(--ii-muted);
+}
+.ii-gauge-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.ii-swatch { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.ii-swatch-low { background: #51cf66; }
+.ii-swatch-mid { background: #fcc419; }
+.ii-swatch-high { background: #ff6b6b; }
+
+/* Info tooltip trigger (holds the "not a probability" note) */
+.ii-info {
+  display: inline-grid; place-items: center;
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 1px solid var(--ii-border); background: #f8f9fc;
+  color: var(--ii-muted); font-size: 12px; font-weight: 700; font-style: italic;
+  cursor: help; user-select: none;
+}
+.ii-info:hover, .ii-info:focus-visible { color: var(--ii-primary); border-color: var(--ii-primary); outline: none; }
+
+/* Follow-ups as cards */
+.ii-root .ii-followup-list { list-style: none; padding: 0; margin: 8px 0 0; gap: 8px; }
+.ii-root .ii-followup-list li {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f3f0ff;
+  border: 1px solid #e5dbff;
+  font-size: 14px;
+  color: var(--ii-text);
+}
+.ii-root .ii-link-btn { color: var(--ii-primary); font-weight: 600; text-decoration: none; margin-top: 6px; }
+.ii-root .ii-link-btn:hover { text-decoration: underline; }
+.ii-root .ii-link-danger { color: var(--ii-danger); }
+
+/* Launcher matches the header */
+.ii-root .ii-launcher { background: linear-gradient(135deg, #3b5bdb 0%, #5f3dc4 100%); color: #fff; }
+.ii-root .ii-gauge-needle { stroke: #212529; stroke-width: 4; }
+.ii-root .ii-gauge-hub { fill: #212529; }
+.ii-root .ii-gauge-needle-waiting { stroke: #adb5bd; fill: #adb5bd; opacity: 1; }

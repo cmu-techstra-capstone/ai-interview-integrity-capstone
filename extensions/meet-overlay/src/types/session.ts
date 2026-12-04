@@ -40,7 +40,8 @@ export interface InterviewQuestion {
 
 export interface TranscriptSegment {
   id: string;
-  speaker: "Interviewer" | "Candidate" | string;
+  /** "unknown" when no diarization/manual marking established the speaker. */
+  speaker: "Interviewer" | "Candidate" | "unknown" | string;
   startSeconds: number;
   text: string;
 }

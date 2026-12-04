@@ -137,3 +137,80 @@ describe("LocalApiClient", () => {
     if (!result.ok) expect(result.error.code).toBe("aborted");
   });
 });
+
+describe("LocalApiClient stored-session calls", () => {
+  const sid = "3f2b1c9e-8a4d-4c0e-9b1a-1234567890ab";
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+  it("reads a stored session with GET (works after stop/restart)", async () => {
+    const fetchImpl = vi.fn(async () => json({ ok: true, live: { session_id: sid, status: "stopped" } }));
+    const client = new LocalApiClient({}, fetchImpl as unknown as typeof fetch);
+    const res = await client.liveGet(sid);
+    expect(res.ok).toBe(true);
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`http://127.0.0.1:8765/v1/live/sessions/${sid}`);
+    expect(init.method).toBe("GET");
+  });
+
+  it("reports interruption without resuming capture", async () => {
+    const fetchImpl = vi.fn(async () => json({ ok: true, live: { session_id: sid, status: "interrupted" } }));
+    const client = new LocalApiClient({}, fetchImpl as unknown as typeof fetch);
+    const res = await client.liveInterrupt(sid, "service_worker_restarted");
+    expect(res.ok).toBe(true);
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toMatch(/\/interrupt$/);
+    expect(JSON.parse(String(init.body))).toEqual({ reason: "service_worker_restarted" });
+  });
+
+  it("deletes with DELETE and surfaces refusals (active session)", async () => {
+    const ok = new LocalApiClient({}, vi.fn(async () => json({ ok: true, deleted: sid })) as unknown as typeof fetch);
+    expect((await ok.liveDelete(sid)).ok).toBe(true);
+    const refused = new LocalApiClient(
+      {},
+      vi.fn(async () =>
+        json({ ok: false, error: { code: "session_active", message: "Stop the live session before deleting it" } }, 409),
+      ) as unknown as typeof fetch,
+    );
+    const res = await refused.liveDelete(sid);
+    expect(res).toEqual({ ok: false, error: { code: "session_active", message: "Stop the live session before deleting it" } });
+  });
+
+  it("lists only sessions the backend still reports as capturing", async () => {
+    const fetchImpl = vi.fn(async () =>
+      json({ ok: true, sessions: [{ session_id: "a", status: "active" }, { session_id: "b", status: "stopped" }] }),
+    );
+    const client = new LocalApiClient({}, fetchImpl as unknown as typeof fetch);
+    expect(await client.liveOpenSessionIds()).toEqual(["a"]);
+    const down = new LocalApiClient({}, vi.fn(async () => { throw new Error("down"); }) as unknown as typeof fetch);
+    expect(await down.liveOpenSessionIds()).toBeNull();
+  });
+});
+
+describe("LocalApiClient default transport", () => {
+  it("calls the global fetch with a valid receiver (browsers throw 'Illegal invocation' otherwise)", async () => {
+    const calls: string[] = [];
+    // Mimic the browser: fetch rejects any `this` other than the global object / undefined.
+    const strictFetch = function (this: unknown, input: RequestInfo | URL) {
+      if (this !== undefined && this !== globalThis) {
+        throw new TypeError("Failed to execute 'fetch' on 'WorkerGlobalScope': Illegal invocation");
+      }
+      calls.push(String(input));
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: true, live: { session_id: "s1", status: "active", stt_status: "idle", stt_message: null, transcript_segments: [] } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    };
+    vi.stubGlobal("fetch", strictFetch);
+    try {
+      const client = new LocalApiClient();
+      const res = await client.liveStart({ consentConfirmed: true, meetTabConfirmed: true });
+      expect(res.ok).toBe(true);
+      expect(calls).toEqual(["http://127.0.0.1:8765/v1/live/sessions"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

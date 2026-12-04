@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.venv*/
 venv/
 .pytest_cache/
 build/
@@ -22,6 +23,8 @@ extensions/**/.vite/
 data/raw/*
 data/interim/*
 data/processed/*
+# Live session store (transcripts/results; contains participant content)
+data/live_sessions/
 data/authorized_recordings/*
 !data/raw/.gitkeep
 !data/interim/.gitkeep
@@ -31,6 +34,7 @@ data/authorized_recordings/*
 # Local temp cache for files pulled from shared storage
 .cache/
 data/cache/
+data/models/
 iic-cache-*/
 
 # Media files anywhere in the repo (tests generate their own fixtures at runtime)

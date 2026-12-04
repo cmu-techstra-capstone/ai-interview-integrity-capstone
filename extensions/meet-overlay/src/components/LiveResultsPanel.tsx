@@ -1,40 +1,106 @@
 import type { CaptureSnapshot } from "../types/capture";
-import type { LiveResearchResult, LiveTranscriptSegment } from "../types/liveApi";
+import {
+  analysisPendingText,
+  groupResults,
+  sessionNotice,
+  type LiveResultRow,
+  type ResultViewModel,
+} from "../live/resultView";
+import type { LiveSessionPayload, LiveTranscriptSegment } from "../types/liveApi";
+import { LiveSessionActions } from "./LiveSessionActions";
+
+/**
+ * Meet tab audio is a single mixed stream and nothing in the live path runs
+ * diarization, so an unknown speaker must be shown as unattributed rather than
+ * silently attributed to the candidate.
+ */
+function speakerLabel(speaker?: string): string {
+  if (!speaker || speaker === "unknown") return "Unattributed speech";
+  return speaker;
+}
 
 type Props = {
   snapshot: CaptureSnapshot;
+  /** Stored backend session (same data as the dashboard); preferred over the in-flight snapshot. */
+  stored?: LiveSessionPayload | null;
+  storedError?: string | null;
+  /** True while a stored-session fetch is in flight. Rendering never waits on it. */
+  storedLoading?: boolean;
   expanded?: boolean;
+  onDeleted?: () => void;
 };
 
-function ResearchCard({ title, result }: { title: string; result?: LiveResearchResult }) {
-  if (!result) {
-    return (
-      <section className="ii-section" aria-label={title}>
-        <div className="ii-section-head">
-          <h2>{title}</h2>
-          <span className="ii-pill ii-pill-muted">Unavailable</span>
+function ResultCard({ vm }: { vm: ResultViewModel }) {
+  return (
+    <article
+      className={`ii-result ii-result-${vm.tone}${vm.stale ? " ii-result-stale" : ""}`}
+      aria-label={`${vm.modalityLabel}: ${vm.targetLabel}`}
+    >
+      <div className="ii-section-head">
+        <h3>{vm.targetLabel}</h3>
+        <span className={`ii-pill ii-pill-${vm.tone === "ok" ? "ok" : vm.tone === "muted" ? "muted" : "warn"}`}>
+          {vm.statusLabel}
+        </span>
+      </div>
+      {vm.staleText && <p className="ii-badge ii-badge-stale">{vm.staleText}</p>}
+      {vm.staleReasonText && <p className="ii-meta">{vm.staleReasonText}</p>}
+      {vm.fixtureText && <p className="ii-badge ii-badge-fixture">{vm.fixtureText}</p>}
+      {/* Contract rule 2: a fixture / non-real-artifact value never appears in the
+          ordinary label and score fields. It is shown here, marked as a stand-in. */}
+      {vm.standIn && (
+        <div className="ii-standin" aria-label="Stand-in value, not a model prediction">
+          <p className="ii-badge ii-badge-fixture">{vm.standIn.reason}</p>
+          {vm.standIn.labelText && <p className="ii-meta">Stand-in label: {vm.standIn.labelText}</p>}
+          {vm.standIn.scoreText && <p className="ii-meta">Stand-in value: {vm.standIn.scoreText}</p>}
         </div>
-        <p className="ii-meta">No research result yet.</p>
-      </section>
-    );
+      )}
+      {vm.label && <p className="ii-review-label">Label: {vm.label}</p>}
+      {vm.rawScoreText && <p className="ii-meta">Raw output: {vm.rawScoreText}</p>}
+      {vm.scoreTypeText && <p className="ii-meta">{vm.scoreTypeText}</p>}
+      <p className="ii-notice">{vm.evidence}</p>
+      <p className="ii-meta">Model: {vm.modelText}</p>
+      <p className="ii-meta">
+        {vm.windowText} · {vm.revisionText}
+      </p>
+      {vm.transcriptSpan && (
+        <>
+          <p className={vm.transcriptSpan.aligned ? "ii-meta" : "ii-status-warn"}>
+            {vm.transcriptSpan.note}
+          </p>
+          {vm.transcriptSpan.aligned && vm.transcriptSpan.text && (
+            <p className="ii-notice">Transcript in this window: “{vm.transcriptSpan.text}”</p>
+          )}
+        </>
+      )}
+      <p className="ii-meta">{vm.scoreNote}</p>
+    </article>
+  );
+}
+
+function ResultGroups({
+  results,
+  segments,
+}: {
+  results: LiveResultRow[] | undefined;
+  segments: LiveTranscriptSegment[];
+}) {
+  const groups = groupResults(results, segments);
+  if (!groups.length) {
+    return <p className="ii-empty">No analysis targets reported by the backend yet.</p>;
   }
   return (
-    <section className="ii-section" aria-label={title}>
-      <div className="ii-section-head">
-        <h2>{title}</h2>
-        <span className="ii-pill ii-pill-muted">{result.status}</span>
-      </div>
-      <p className="ii-meta">
-        Target: <strong>{result.research_target}</strong>
-      </p>
-      {result.label ? (
-        <p className="ii-review-label">Label: {result.label}</p>
-      ) : (
-        <p className="ii-meta">No research label (honest unavailable / insufficient evidence).</p>
-      )}
-      <p className="ii-notice">{result.evidence}</p>
-      <p className="ii-meta">Not a cheating probability or rejection recommendation.</p>
-    </section>
+    <>
+      {groups.map((g) => (
+        <section className="ii-section" key={g.modality} aria-label={`${g.modalityLabel} results`}>
+          <div className="ii-section-head">
+            <h2>{g.modalityLabel} results</h2>
+          </div>
+          {g.items.map((vm) => (
+            <ResultCard key={vm.key} vm={vm} />
+          ))}
+        </section>
+      ))}
+    </>
   );
 }
 
@@ -57,7 +123,7 @@ function TranscriptList({
       {segments.map((seg) => (
         <li key={seg.id} className="ii-transcript-item">
           <div className="ii-transcript-meta">
-            <span>{seg.speaker || "Candidate"}</span>
+            <span>{speakerLabel(seg.speaker)}</span>
             <span>
               {seg.start_seconds.toFixed(1)}s–{seg.end_seconds.toFixed(1)}s
             </span>
@@ -70,14 +136,38 @@ function TranscriptList({
   );
 }
 
-export function LiveResultsPanel({ snapshot, expanded = false }: Props) {
-  const live = snapshot.live;
+export function LiveResultsPanel({
+  snapshot,
+  stored,
+  storedError,
+  storedLoading = false,
+  expanded = false,
+  onDeleted,
+}: Props) {
+  const live = stored ?? snapshot.live;
+  const notice = sessionNotice(live);
   const segments = live?.transcript_segments || [];
   const warnings = live?.quality_warnings || [];
   const features = live?.audio_feature_summary;
+  const pending = analysisPendingText(live, storedLoading);
 
   return (
     <div className="ii-live-results">
+      {pending && (
+        <p className="ii-meta" role="status">
+          {pending}
+        </p>
+      )}
+      {notice && (
+        <p className={notice.tone === "warn" ? "ii-status-warn" : "ii-meta"} role="status">
+          {notice.text}
+        </p>
+      )}
+      {storedError && (
+        <p className="ii-status-error" role="alert">
+          {storedError}
+        </p>
+      )}
       <section className="ii-section" aria-label="Live transcript">
         <div className="ii-section-head">
           <h2>Live transcript</h2>
@@ -124,8 +214,14 @@ export function LiveResultsPanel({ snapshot, expanded = false }: Props) {
         </section>
       )}
 
-      <ResearchCard title="Audio research (delivery)" result={live?.audio_research} />
-      <ResearchCard title="Transcript research (authorship)" result={live?.transcript_research} />
+      <ResultGroups results={live?.results} segments={segments} />
+
+      <LiveSessionActions
+        sessionId={snapshot.reviewSessionId ?? live?.session_id ?? null}
+        live={live}
+        capturing={snapshot.sessionId != null}
+        onDeleted={onDeleted}
+      />
 
       <section className="ii-section" aria-label="Final detector">
         <div className="ii-section-head">

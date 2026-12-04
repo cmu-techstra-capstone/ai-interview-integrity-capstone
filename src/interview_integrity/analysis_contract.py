@@ -16,11 +16,23 @@ from pathlib import Path
 from typing import Any, Literal
 
 from .datasets.quality import QualityIssue
-from .datasets.schema import InterviewSample
+from .datasets.schema import UNKNOWN_SPEAKER, InterviewSample
 from .detection.boundary import DetectionInference
 from .evidence import EvidenceSignal, describe_feature, modality_quality
 from .features.registry import FEATURES, FeatureKind, split_by_kind
 from .transcription.base import Transcript
+
+# Speaker attribution in analysis.v1
+# -----------------------------------
+# A real diarized or sidecar-provided speaker is passed through unchanged. Where no
+# speaker source exists we record UNKNOWN_SPEAKER rather than asserting "Candidate":
+# the answer window tells us WHEN the answer was, not WHO spoke, and this output
+# informs a human judgement about the candidate.
+#
+# This is a value correction inside analysis.v1, not a new version: the field is still
+# an optional string, the shape is unchanged, and the only consumer that reads it
+# (extensions/meet-overlay/src/adapters/mapAnalysisContract.ts) already maps an absent
+# or unknown speaker to "unknown".
 
 ANALYSIS_SCHEMA_VERSION = "analysis.v1"
 
@@ -166,7 +178,7 @@ def _segments_for_answer(sample: InterviewSample, transcript: Transcript | None)
                         text=sample.transcript or "",
                         start_seconds=sample.answer_start,
                         end_seconds=sample.answer_end,
-                        speaker="Candidate",
+                        speaker=UNKNOWN_SPEAKER,
                     )
                 ],
                 False,
@@ -193,7 +205,7 @@ def _segments_for_answer(sample: InterviewSample, transcript: Transcript | None)
                 text=seg.text,
                 start_seconds=seg.start,
                 end_seconds=seg.end,
-                speaker=seg.speaker or "Candidate",
+                speaker=seg.speaker or UNKNOWN_SPEAKER,
                 words=[w.to_dict() for w in seg.words],
             )
         )
@@ -204,7 +216,7 @@ def _segments_for_answer(sample: InterviewSample, transcript: Transcript | None)
                 text=sample.transcript or "",
                 start_seconds=sample.answer_start,
                 end_seconds=sample.answer_end,
-                speaker="Candidate",
+                speaker=UNKNOWN_SPEAKER,
             )
         )
     return records, windowed.has_word_timestamps, windowed.has_segment_timestamps

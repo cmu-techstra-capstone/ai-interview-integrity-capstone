@@ -54,13 +54,38 @@ class ApiSettings:
     allowed_origins: tuple[str, ...] = ()
     # When True, TestClient / unit tests may skip Host header enforcement.
     relax_host_check: bool = False
-    # Live session limits (in-memory only; no disk retention).
+    # Live session limits (audio is in-memory only; transcripts/results persist via live_db_path).
     live_max_sessions: int = 2
     live_max_chunk_bytes: int = 256 * 1024
     live_max_session_bytes: int = 8 * 1024 * 1024
-    live_session_ttl_seconds: float = 30 * 60
-    live_idle_ttl_seconds: float = 5 * 60
+    # Session lifetime limits. These are deliberately generous enough for a full
+    # interview: the previous 30 min / 5 min pair cut real sessions short.
+    #   live_max_session_seconds -- hard cap on captured audio; the client is told
+    #     explicitly (session_duration_limit) rather than silently losing the session.
+    #   live_session_ttl_seconds -- server-side reclaim for sessions nobody stopped;
+    #     expiry marks the stored session "interrupted" and keeps its results.
+    #   live_idle_ttl_seconds -- no chunks for this long means capture died.
+    live_max_session_seconds: float = 90 * 60
+    live_session_ttl_seconds: float = 120 * 60
+    live_idle_ttl_seconds: float = 15 * 60
     live_default_stt: str = "faster-whisper-small-int8"
+    # Live transcription mode.
+    #   "window"  -- existing behaviour: batch faster-whisper windows run inline.
+    #   "stream"  -- StreamingTranscriber on a worker thread, off the request path.
+    # Default stays "window" so existing demo/offline flows are unchanged; streaming
+    # is opted into explicitly. The initial streaming target is the LOCAL
+    # faster-whisper option: hosted providers additionally require an API key and
+    # external-upload authorization that this project has not granted.
+    live_transcription_mode: str = "window"
+    live_streaming_stt: str = "faster-whisper-small-int8-streaming"
+    live_stream_queue_seconds: float = 20.0
+    # Durable live transcript/evidence/result store (SQLite). None = in-memory only
+    # (tests / throwaway runs). Raw audio is never stored here.
+    live_db_path: Path | None = None
+    # Auto-delete closed sessions older than this many days. None = keep until deleted.
+    live_retention_days: float | None = None
+    # Opt in to clearly-labelled fixture analysis targets while real models are unavailable.
+    live_fixture_models: bool = False
     allowed_video_suffixes: tuple[str, ...] = (
         ".mp4",
         ".mov",
@@ -75,6 +100,10 @@ class ApiSettings:
         if self.host not in ALLOWED_BIND_HOSTS:
             raise ApiConfigError(
                 f"API host must be loopback ({sorted(ALLOWED_BIND_HOSTS)}), got {self.host!r}"
+            )
+        if self.live_transcription_mode not in ("window", "stream"):
+            raise ApiConfigError(
+                f"live_transcription_mode must be 'window' or 'stream', got {self.live_transcription_mode!r}"
             )
         if not (1 <= self.port <= 65535):
             raise ApiConfigError(f"Invalid API port: {self.port}")
@@ -130,9 +159,16 @@ class ApiSettings:
             live_max_sessions=_int("live_max_sessions", cls.live_max_sessions),
             live_max_chunk_bytes=_int("live_max_chunk_bytes", cls.live_max_chunk_bytes),
             live_max_session_bytes=_int("live_max_session_bytes", cls.live_max_session_bytes),
+            live_max_session_seconds=_float("live_max_session_seconds", cls.live_max_session_seconds),
             live_session_ttl_seconds=_float("live_session_ttl_seconds", cls.live_session_ttl_seconds),
             live_idle_ttl_seconds=_float("live_idle_ttl_seconds", cls.live_idle_ttl_seconds),
             live_default_stt=(get("live_default_stt") or cls.live_default_stt),
+            live_transcription_mode=(get("live_transcription_mode") or cls.live_transcription_mode),
+            live_streaming_stt=(get("live_streaming_stt") or cls.live_streaming_stt),
+            live_stream_queue_seconds=_float("live_stream_queue_seconds", cls.live_stream_queue_seconds),
+            live_db_path=Path(get("live_db_path") or "data/live_sessions/live.sqlite3"),
+            live_retention_days=_float("live_retention_days", 0.0) or None,
+            live_fixture_models=(get("live_fixture_models") or "").lower() in {"1", "true", "yes"},
         )
 
     @property

@@ -6,6 +6,7 @@
 import type { CaptureSnapshot } from "../types/capture";
 import { initialCaptureSnapshot } from "../types/capture";
 import { MessageType, type ExtensionResponse } from "../types/messages";
+import type { LiveSessionPayload } from "../types/liveApi";
 
 function send<T extends ExtensionResponse>(message: unknown): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -91,3 +92,39 @@ export async function bridgeCaptureStatus(): Promise<CaptureSnapshot> {
     return initialCaptureSnapshot();
   }
 }
+
+type BridgeError = { code: string; message: string };
+
+export async function bridgeLiveSessionGet(
+  sessionId: string,
+): Promise<{ ok: true; live: LiveSessionPayload } | { ok: false; error: BridgeError }> {
+  try {
+    const res = await send<ExtensionResponse>({ type: MessageType.LIVE_SESSION_GET, sessionId });
+    if (res && "ok" in res && res.ok && "kind" in res && res.kind === "live_session") {
+      return { ok: true, live: res.live };
+    }
+    if (res && "ok" in res && res.ok === false) return { ok: false, error: res.error };
+  } catch {
+    /* fall through */
+  }
+  return { ok: false, error: { code: "backend_unavailable", message: "Could not read the stored session" } };
+}
+
+async function simpleSessionAction(
+  type: typeof MessageType.LIVE_SESSION_DELETE | typeof MessageType.OPEN_DASHBOARD,
+  sessionId: string,
+): Promise<{ ok: true } | { ok: false; error: BridgeError }> {
+  try {
+    const res = await send<ExtensionResponse>({ type, sessionId });
+    if (res && "ok" in res && res.ok) return { ok: true };
+    if (res && "ok" in res && res.ok === false) return { ok: false, error: res.error };
+  } catch {
+    /* fall through */
+  }
+  return { ok: false, error: { code: "backend_unavailable", message: "Request failed" } };
+}
+
+export const bridgeLiveSessionDelete = (sessionId: string) =>
+  simpleSessionAction(MessageType.LIVE_SESSION_DELETE, sessionId);
+export const bridgeOpenDashboard = (sessionId: string) =>
+  simpleSessionAction(MessageType.OPEN_DASHBOARD, sessionId);

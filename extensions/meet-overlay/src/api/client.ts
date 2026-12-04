@@ -29,9 +29,13 @@ export class LocalApiClient {
   readonly config: ApiClientConfig;
   private readonly fetchImpl: FetchLike;
 
-  constructor(config: Partial<ApiClientConfig> = {}, fetchImpl: FetchLike = fetch) {
+  constructor(config: Partial<ApiClientConfig> = {}, fetchImpl?: FetchLike) {
     this.config = { ...DEFAULT_API_CONFIG, ...config };
-    this.fetchImpl = fetchImpl;
+    // The global fetch must be called with the global object as `this`. Storing the bare
+    // function and calling it as `this.fetchImpl(...)` throws "Illegal invocation" in
+    // browsers (incl. MV3 service workers), which the catch blocks below then report as
+    // "Local API is unreachable" without any request being sent.
+    this.fetchImpl = fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
     assertLoopbackApiBaseUrl(this.config.apiBaseUrl, this.config.allowedHosts);
   }
 
@@ -148,6 +152,94 @@ export class LocalApiClient {
           code: "backend_unavailable",
           message: "Local API is unreachable while stopping the live session",
         },
+      };
+    }
+  }
+
+  /** Stored view of a session (same payload the dashboard reads). Works after stop/restart. */
+  async liveGet(sessionId: string, signal?: AbortSignal): Promise<LiveApiResult> {
+    return this.liveRequest("GET", `/v1/live/sessions/${encodeURIComponent(sessionId)}`, signal);
+  }
+
+  /** Report that capture was lost. The backend keeps saved results and never resumes capture. */
+  async liveInterrupt(sessionId: string, reason: string, signal?: AbortSignal): Promise<LiveApiResult> {
+    return this.liveRequest(
+      "POST",
+      `/v1/live/sessions/${encodeURIComponent(sessionId)}/interrupt`,
+      signal,
+      { reason },
+    );
+  }
+
+  async liveDelete(
+    sessionId: string,
+    signal?: AbortSignal,
+  ): Promise<{ ok: true } | { ok: false; error: { code: string; message: string } }> {
+    try {
+      const res = await this.fetchImpl(this.url(`/v1/live/sessions/${encodeURIComponent(sessionId)}`), {
+        method: "DELETE",
+        headers: { Accept: "application/json" },
+        signal,
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: { code?: string; message?: string } };
+      if (!res.ok || data.ok === false) {
+        return {
+          ok: false,
+          error: {
+            code: data.error?.code || "delete_failed",
+            message: data.error?.message || `Delete failed (${res.status})`,
+          },
+        };
+      }
+      return { ok: true };
+    } catch {
+      return {
+        ok: false,
+        error: { code: "backend_unavailable", message: "Local API is unreachable. Nothing was deleted." },
+      };
+    }
+  }
+
+  /** Sessions the backend still lists as capturing (used to reconcile after a service-worker restart). */
+  async liveOpenSessionIds(signal?: AbortSignal): Promise<string[] | null> {
+    try {
+      const res = await this.fetchImpl(this.url("/v1/live/sessions"), {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        signal,
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as { sessions?: Array<{ session_id: string; status: string }> };
+      return (data.sessions ?? []).filter((s) => s.status === "active").map((s) => s.session_id);
+    } catch {
+      return null;
+    }
+  }
+
+  private async liveRequest(
+    method: "GET" | "POST",
+    path: string,
+    signal?: AbortSignal,
+    body?: unknown,
+  ): Promise<LiveApiResult> {
+    try {
+      const res = await this.fetchImpl(this.url(path), {
+        method,
+        headers:
+          body === undefined
+            ? { Accept: "application/json" }
+            : { Accept: "application/json", "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal,
+      });
+      return await this.parseLive(res);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return { ok: false, error: { code: "aborted", message: "Request was cancelled" } };
+      }
+      return {
+        ok: false,
+        error: { code: "backend_unavailable", message: "Local API is unreachable. Is the localhost server running?" },
       };
     }
   }

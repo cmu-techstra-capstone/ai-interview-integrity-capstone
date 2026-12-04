@@ -349,7 +349,7 @@
         "audio_is_silent": false,
         "audio_noise_floor_dbfs": -120.0,
         "audio_peak_dbfs": -5.99,
-        "audio_reference": "/private/var/folders/11/glzsh0nj3r535x7k5j7cgh3c0000gn/T/pytest-of-amanprabhune/pytest-99/test_schema_roundtrip_and_gold0/i/INT001/audio.wav",
+        "audio_reference": "<fixture>",
         "audio_snr_db": 111.01,
         "audio_speech_level_dbfs": -8.99,
         "augmentation": null,
@@ -358,6 +358,7 @@
         "discourse_marker_count": 0,
         "filler_rate_per_100_words": 15.3846,
         "filler_word_count": 2,
+        "follows_up_on": null,
         "generated_ai_answer": null,
         "interview_id": "INT001",
         "long_pause_count": 1,
@@ -395,10 +396,10 @@
         "timing_source": "word_timestamps",
         "total_pause_duration": 1.0,
         "transcript": "Um, I think I think testing matters. You know, it catches bugs early.",
-        "transcript_path": "/private/var/folders/11/glzsh0nj3r535x7k5j7cgh3c0000gn/T/pytest-of-amanprabhune/pytest-99/test_schema_roundtrip_and_gold0/i/INT001/transcript.json",
+        "transcript_path": "<fixture>",
         "transcript_source": "sidecar:sample_transcript.json",
         "type_token_ratio": 0.8462,
-        "video_reference": "/private/var/folders/11/glzsh0nj3r535x7k5j7cgh3c0000gn/T/pytest-of-amanprabhune/pytest-99/media0/sample.mp4",
+        "video_reference": "<fixture>",
         "video_sha256": "999273f69d0aeb846ed373343ceb2c9381882235bcbf8a5061f6d60cdaf57c95",
         "word_count": 13
       },
@@ -407,7 +408,7 @@
         {
           "end_seconds": 1.5,
           "id": "Q01-seg-0",
-          "speaker": "Candidate",
+          "speaker": "unknown",
           "start_seconds": 0.5,
           "text": "Um, I think I think testing matters.",
           "words": [
@@ -458,7 +459,7 @@
         {
           "end_seconds": 3.5,
           "id": "Q01-seg-1",
-          "speaker": "Candidate",
+          "speaker": "unknown",
           "start_seconds": 2.5,
           "text": "You know, it catches bugs early.",
           "words": [
@@ -529,14 +530,14 @@
   "provenance": {
     "analysis_id": "anl_example0001",
     "is_synthetic": false,
-    "metadata_ref": "<dict>",
+    "metadata_ref": "<fixture>",
     "pipeline": "interview_integrity.services.analyze_offline_recording",
     "schema_version": "analysis.v1",
     "source": "offline_processing",
     "stt_options": {},
     "stt_requested": null,
     "transcript_mode": "sidecar",
-    "transcript_path": "/Users/amanprabhune/ai-interview-integrity-capstone-1/ai-interview-e2e-integration/tests/fixtures/sample_transcript.json",
+    "transcript_path": "<fixture>",
     "video_path": "<fixture>"
   },
   "quality_issues": [

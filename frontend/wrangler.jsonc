@@ -1,0 +1,12 @@
+// Hosts the built dashboard (dist/) as static assets on Cloudflare.
+// Deploy: `npm run deploy` (needs Node 22 for the Cloudflare CLI; `nvm use 22` first).
+// The page reads interviews from the viewer's own local helper (http://127.0.0.1:8765);
+// no interview data is stored on Cloudflare.
+{
+  "name": "techstra-interview-review",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
