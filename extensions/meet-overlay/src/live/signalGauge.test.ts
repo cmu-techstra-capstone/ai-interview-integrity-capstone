@@ -59,7 +59,7 @@ describe("describeGauge", () => {
     });
     expect(vm.needle).toBe(7);
     expect(vm.bandLabel).toBe("High");
-    expect(vm.reasons).toEqual(["fewer long pauses than usual (0 vs usual 12.5)"]);
+    expect(vm.reasons).toEqual(["fewer long pauses than usual (0 vs usual 13)"]);
     expect(vm.history.map((h) => h.score)).toEqual([2, 7]);
     expect(vm.note).toMatch(/never reject/);
   });

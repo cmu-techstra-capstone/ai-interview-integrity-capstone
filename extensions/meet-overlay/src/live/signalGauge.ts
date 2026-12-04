@@ -36,12 +36,19 @@ function waitingText(signal: LiveSignalScore | undefined): string {
   return WAITING_TEXT[last.reason ?? ""] ?? "Waiting";
 }
 
+/** 180.1 -> "180", 1.613 -> "1.6": enough precision to read at a glance. */
+function fmt(n: number): string {
+  return Math.abs(n) >= 10 ? String(Math.round(n)) : String(Math.round(n * 10) / 10);
+}
+
 export function describeGauge(signal: LiveSignalScore | undefined | null): GaugeViewModel {
   const history = (signal?.answers ?? []).map((a) => ({
     index: a.answer_index,
     score: a.status === "scored" && typeof a.score === "number" ? a.score : null,
   }));
-  const note = signal?.note ? `${signal.note} A high score means ask a follow-up, never reject.` : DEFAULT_NOTE;
+  const note = signal?.note
+    ? `${signal.note} Tuned on simulated data. A high score means ask a follow-up, never reject.`
+    : DEFAULT_NOTE;
   const cur = signal?.current;
   // Only a "scored" result with a real number may move the needle; nothing defaults to a score.
   if (!signal || signal.status !== "scored" || !cur || typeof cur.score !== "number" || !cur.band) {
@@ -54,7 +61,7 @@ export function describeGauge(signal: LiveSignalScore | undefined | null): Gauge
   const reasons = (cur.contributions ?? [])
     .filter((c) => c.points > 0)
     .slice(0, 3)
-    .map((c) => `${c.label} (${c.value} vs usual ${c.self_median})`);
+    .map((c) => `${c.label} (${fmt(c.value)} vs usual ${fmt(c.self_median)})`);
   return {
     needle: score, scoreText: String(score), bandLabel: BAND_LABEL[cur.band], tone: cur.band,
     reasons: reasons.length ? reasons : ["Delivery close to this candidate's usual"],

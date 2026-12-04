@@ -25,8 +25,10 @@ export function SignalGauge({ signal }: { signal?: LiveSignalScore | null }) {
   return (
     <section className="ii-section ii-gauge" aria-label="Live signal score">
       <div className="ii-section-head">
-        <h2>Live signal score (0–9)</h2>
-        <span className="ii-pill ii-pill-muted" title="Weights tuned on simulated answers. Not validated on real interviews.">Demo-tuned</span>
+        <h2>Signal score</h2>
+        <span className="ii-info" tabIndex={0} title={vm.note} aria-label={vm.note}>
+          i
+        </span>
       </div>
       <div className="ii-gauge-body">
         <svg viewBox="0 0 200 118" role="img" aria-label={`Signal score ${vm.scoreText} of 9, ${vm.bandLabel}`}>
@@ -66,7 +68,11 @@ export function SignalGauge({ signal }: { signal?: LiveSignalScore | null }) {
           ))}
         </ol>
       )}
-      <p className="ii-notice">0–3 low · 4–5 worth a second look · 6–9 high. {vm.note}</p>
+      <div className="ii-gauge-legend" aria-hidden="true">
+        <span><i className="ii-swatch ii-swatch-low" />0–3 low</span>
+        <span><i className="ii-swatch ii-swatch-mid" />4–5 second look</span>
+        <span><i className="ii-swatch ii-swatch-high" />6–9 high</span>
+      </div>
     </section>
   );
 }
