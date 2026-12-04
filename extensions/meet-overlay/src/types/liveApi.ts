@@ -131,6 +131,13 @@ export type LiveSignalScore = {
   calibrated: false;
   status: "scored" | "waiting";
   current: AnswerSignal | null;
+  /** Suggested follow-ups for the latest answer scoring 4+; null otherwise. */
+  followup?: {
+    answer_index: number;
+    reason: string;
+    questions: string[];
+    source: string;
+  } | null;
   answers: AnswerSignal[];
   note: string;
 };

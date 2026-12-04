@@ -86,6 +86,54 @@ def score_answer(
             "contributions": contributions}
 
 
+# Follow-up questions: a fixed bank, chosen by the strongest signal, plus one question that
+# quotes the answer. Nothing is sent to an external model. Each asks the candidate to
+# reason in their own words, which is hard to do from a script.
+FOLLOWUP_BANK: dict[str, tuple[str, ...]] = {
+    "words_per_minute": (
+        "Could you explain that again more slowly, as if to a new teammate?",
+        "Which part of that was the hardest to get right, and why?",
+    ),
+    "long_pauses_per_100_words": (
+        "Walk me through how you arrived at that, step by step.",
+        "What would you have done differently if you had half the time?",
+    ),
+    "filler_rate_per_100_words": (
+        "Can you give a specific example from your own experience?",
+        "What trade-offs did you consider before deciding?",
+    ),
+}
+GENERIC_FOLLOWUPS = (
+    "Can you give a specific example from your own experience?",
+    "What trade-offs did you consider before deciding?",
+)
+FOLLOWUP_MIN_SCORE = 4  # "worth a second look" and above
+
+
+def _quote(text: str, max_words: int = 8) -> str:
+    words = text.split()
+    snippet = " ".join(words[:max_words]).rstrip(",.;:")
+    return snippet + ("..." if len(words) > max_words else "")
+
+
+def suggest_followups(scored: dict[str, Any], answer_text: str) -> dict[str, Any] | None:
+    """Two follow-up questions for an answer that scored FOLLOWUP_MIN_SCORE or more."""
+    if scored.get("status") != "scored" or scored.get("score", 0) < FOLLOWUP_MIN_SCORE:
+        return None
+    top = next((c for c in scored.get("contributions", []) if c.get("points", 0) > 0), None)
+    bank = FOLLOWUP_BANK.get(top["signal"], GENERIC_FOLLOWUPS) if top else GENERIC_FOLLOWUPS
+    questions = []
+    if answer_text.strip():
+        questions.append(f'You said "{_quote(answer_text)}". Can you go one level deeper on that?')
+    questions.append(bank[0])
+    return {
+        "answer_index": scored.get("answer_index"),
+        "reason": top["label"] if top else "delivery differed from this candidate's usual",
+        "questions": questions[:2],
+        "source": "question_bank",
+    }
+
+
 def session_signal(
     answers: Sequence[dict[str, Any]], signals: dict[str, tuple[float, int, float]] | None = None
 ) -> dict[str, Any]:
@@ -97,12 +145,17 @@ def session_signal(
                            "end_seconds": a["end_seconds"], **s})
     scored = [p for p in per_answer if p["status"] == "scored"]
     current = scored[-1] if scored else None
+    followup = None
+    if current is not None:
+        text = next((a.get("text", "") for a in answers if a["index"] == current["answer_index"]), "")
+        followup = suggest_followups(current, text)
     return {
         "score_kind": SCORE_KIND,
         "calibrated": False,
         "scale": {"min": 0, "max": SCORE_MAX, "bands": {"low": [0, 3], "second_look": [4, 5], "high": [6, 9]}},
         "status": "scored" if current else "waiting",
         "current": current,
+        "followup": followup,
         "answers": per_answer,
         "note": "Delivery compared with this candidate's own answers. Not a probability of AI use.",
     }

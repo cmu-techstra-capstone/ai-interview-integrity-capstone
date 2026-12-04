@@ -640,3 +640,36 @@
 .ii-gauge-history { display: flex; gap: 4px; list-style: none; margin: 6px 0; padding: 0; flex-wrap: wrap; }
 .ii-gauge-history li { min-width: 22px; padding: 2px 4px; border-radius: 4px; background: var(--ii-bg); border: 1px solid var(--ii-border); font-size: 11px; text-align: center; }
 .ii-gauge-history-wait { color: var(--ii-muted); }
+
+/* ---- Resizable panel: drag the bottom-right corner ---- */
+.ii-panel,
+.ii-panel-wide {
+  resize: both;
+  min-width: 300px;
+  min-height: 220px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+}
+.ii-panel .ii-body { flex: 1 1 auto; min-height: 0; }
+
+/* ---- Simplified live view ---- */
+.ii-block-btn { width: 100%; padding: 10px 12px; font-size: 14px; font-weight: 600; }
+.ii-capture .ii-consent { margin: 8px 0 10px; }
+.ii-live-dot {
+  display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--ii-danger); margin-right: 5px; vertical-align: middle;
+  animation: ii-pulse 1.4s ease-in-out infinite;
+}
+@keyframes ii-pulse { 50% { opacity: 0.25; } }
+.ii-followup-list { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+.ii-followup-list li { font-size: 14px; line-height: 1.4; }
+.ii-followup-list li span { display: block; }
+.ii-link-btn {
+  background: none; border: none; padding: 0; margin-top: 2px;
+  color: var(--ii-primary); font-size: 12px; cursor: pointer; text-decoration: underline;
+}
+.ii-details { border: 1px solid var(--ii-border); border-radius: 12px; background: var(--ii-surface); }
+.ii-details > summary {
+  cursor: pointer; padding: 10px 14px; font-size: 13px; font-weight: 600; color: var(--ii-muted);
+}
+.ii-details-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 12px; }

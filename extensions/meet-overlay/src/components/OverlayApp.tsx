@@ -14,11 +14,13 @@ import { FollowUpQuestions } from "./FollowUpQuestions";
 import { FullAnalysisLink } from "./FullAnalysisLink";
 import { CompactIcon, CloseIcon, ExpandIcon, MinimizeIcon } from "./icons";
 import { LiveCaptureControls } from "./LiveCaptureControls";
+import { LiveFollowUp } from "./LiveFollowUp";
 import { LiveResultsPanel } from "./LiveResultsPanel";
 import { LiveTranscript } from "./LiveTranscript";
 import { ModeSwitcher, type OverlayMode } from "./ModeSwitcher";
 import { OfflineAnalysisControls } from "./OfflineAnalysisControls";
 import { SessionControls } from "./SessionControls";
+import { SignalGauge } from "./SignalGauge";
 import { CaptureStatus } from "../types/capture";
 
 const LAUNCHER = 56;
@@ -41,7 +43,7 @@ export function OverlayApp({ onClose, startOpen = false }: OverlayAppProps) {
   const panelRef = useRef<HTMLElement | null>(null);
   const [chromeMode, setChromeMode] = useState<ChromeMode>(startOpen ? "panel" : "launcher");
   const [panelSize, setPanelSize] = useState<PanelSize>("compact");
-  const [mode, setMode] = useState<OverlayMode>("demo");
+  const [mode, setMode] = useState<OverlayMode>("live");
   const demo = useDemoSimulation();
   const offline = useOfflineAnalysis();
   const live = useLiveCapture();
@@ -206,7 +208,7 @@ export function OverlayApp({ onClose, startOpen = false }: OverlayAppProps) {
       ? DEMO_SESSION.meetContext
       : mode === "offline"
         ? "Offline processed recording — not live Meet capture."
-        : "Live Meet tab audio — capture foundation only.";
+        : "Live interview assistant";
   const modeBadge =
     mode === "demo" ? DEMO_SESSION.modeLabel : mode === "offline" ? "OFFLINE ANALYSIS" : "LIVE AUDIO";
 
@@ -291,7 +293,7 @@ export function OverlayApp({ onClose, startOpen = false }: OverlayAppProps) {
         </header>
 
         <div className="ii-body">
-          <ModeSwitcher mode={mode} onChange={onModeChange} />
+          {mode !== "live" && <ModeSwitcher mode={mode} onChange={onModeChange} />}
 
           {mode === "demo" ? (
             <>
@@ -364,18 +366,26 @@ export function OverlayApp({ onClose, startOpen = false }: OverlayAppProps) {
                 onStart={() => void live.start()}
                 onStop={() => void live.stop()}
               />
-              <LiveResultsPanel
-                snapshot={live.snapshot}
-                stored={storedSession.stored}
-                storedError={storedSession.error}
-                storedLoading={storedSession.loading}
-                expanded={wide}
-                onDeleted={() => {
-                  storedSession.clear();
-                  live.resetLocal();
-                  void live.refresh();
-                }}
-              />
+              <SignalGauge signal={(storedSession.stored ?? live.snapshot.live)?.signal_score} />
+              <LiveFollowUp signal={(storedSession.stored ?? live.snapshot.live)?.signal_score} />
+              <details className="ii-details">
+                <summary>Details: transcript, session, other modes</summary>
+                <div className="ii-details-body">
+                  <ModeSwitcher mode={mode} onChange={onModeChange} />
+                  <LiveResultsPanel
+                    snapshot={live.snapshot}
+                    stored={storedSession.stored}
+                    storedError={storedSession.error}
+                    storedLoading={storedSession.loading}
+                    expanded={wide}
+                    onDeleted={() => {
+                      storedSession.clear();
+                      live.resetLocal();
+                      void live.refresh();
+                    }}
+                  />
+                </div>
+              </details>
             </>
           )}
         </div>

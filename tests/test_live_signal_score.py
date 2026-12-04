@@ -1,4 +1,4 @@
-from interview_integrity.live.signal_score import band, score_answer, session_signal
+from interview_integrity.live.signal_score import band, score_answer, session_signal, suggest_followups
 
 
 def _m(complete=True, status="compared", **feats):
@@ -80,3 +80,26 @@ def test_partial_change_scales_against_full_scale():
     speed = next(c for c in s["contributions"] if c["signal"] == "words_per_minute")
     assert speed["strength"] == 0.5
     assert s["score"] == round(9 * 0.45 * 0.5)
+
+
+def test_followup_for_high_score_quotes_the_answer_and_uses_top_signal():
+    scored = score_answer(_m(words_per_minute=(220.0, 150.0), long_pauses_per_100_words=(0.0, 10.0)))
+    scored["answer_index"] = 4
+    f = suggest_followups(scored, "In my previous role an engineer and I disagreed about a launch")
+    assert f["answer_index"] == 4 and len(f["questions"]) == 2
+    assert f["questions"][0].startswith('You said "In my previous role an engineer and I...')
+    assert f["reason"] == "faster speech than usual"
+    assert f["source"] == "question_bank"
+
+
+def test_no_followup_for_low_or_waiting():
+    assert suggest_followups(score_answer(_m()), "text") is None
+    assert suggest_followups({"status": "waiting"}, "text") is None
+
+
+def test_session_signal_carries_followup_for_latest_answer():
+    answers = [{"index": 0, "start_seconds": 0, "end_seconds": 5, "text": "So the answer is caching",
+                "measurements": _m(words_per_minute=(220.0, 150.0), long_pauses_per_100_words=(0.0, 10.0))}]
+    s = session_signal(answers)
+    assert s["followup"]["answer_index"] == 0 and "caching" in s["followup"]["questions"][0]
+    assert session_signal([])["followup"] is None
