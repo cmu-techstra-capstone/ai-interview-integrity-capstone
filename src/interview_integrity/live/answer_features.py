@@ -19,6 +19,7 @@ from typing import Any, Sequence
 from ..features.linguistic import extract_linguistic_features
 from .answers import AnswerWindow, segment_answers
 
+TYPICAL_WORD_SECONDS = 0.5     # longer words are assumed to include a pause
 LONG_PAUSE_SECONDS = 1.0        # same default as FollowupConfig.long_pause_s
 MIN_BASELINE_ANSWERS = 3        # same default as FollowupConfig.min_answers_for_self_baseline
 
@@ -39,7 +40,13 @@ def measure_answer(answer: AnswerWindow, *, long_pause_seconds: float = LONG_PAU
     words = answer.words
     n = answer.word_count
     duration = answer.end_seconds - answer.start_seconds
-    gaps = [float(b["start"]) - float(a["end"]) for a, b in zip(words, words[1:])]
+    # Whisper often stretches the word before a pause across the silence, so a pause can
+    # show up as an over-long word instead of a gap. Count the excess over a typical word
+    # (TYPICAL_WORD_SECONDS) as pause time as well as the gap between words.
+    gaps = [
+        float(b["start"]) - float(a["end"]) + max(0.0, float(a["end"]) - float(a["start"]) - TYPICAL_WORD_SECONDS)
+        for a, b in zip(words, words[1:])
+    ]
     long_pauses = [g for g in gaps if g >= long_pause_seconds]
     ling = extract_linguistic_features(answer.text)
     corrections = ling["self_correction_count"]
@@ -60,7 +67,7 @@ def measure_answer(answer: AnswerWindow, *, long_pause_seconds: float = LONG_PAU
 
 
 def compare_to_self(
-    measurements: Sequence[dict[str, Any]], *, min_baseline: int = MIN_BASELINE_ANSWERS
+    measurements: Sequence[dict[str, Any]], *, min_baseline: int | None = None
 ) -> list[dict[str, Any]]:
     """Add a ``self_comparison`` to each measurement.
 
@@ -69,6 +76,7 @@ def compare_to_self(
     than ``min_baseline`` other complete answers the status is ``insufficient_baseline``
     and no comparison is made. Incomplete answers are compared but never used as baseline.
     """
+    min_baseline = MIN_BASELINE_ANSWERS if min_baseline is None else min_baseline
     complete = [m for m in measurements if m.get("complete")]
     out = []
     for m in measurements:

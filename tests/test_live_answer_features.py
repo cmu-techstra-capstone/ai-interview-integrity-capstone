@@ -61,3 +61,14 @@ def test_end_to_end_from_words():
         words += [{"text": "word", "start": base + i * 0.4, "end": base + i * 0.4 + 0.3} for i in range(12)]
     out = measure_answers(segment_answers(words, now_seconds=200.0))
     assert len(out) == 5 and all(o["self_comparison"]["status"] == "compared" for o in out)
+
+
+def test_pause_hidden_inside_a_stretched_word_is_counted():
+    # Whisper put a 1.5 s pause inside "to" (1.16-2.82 s) instead of between words.
+    words = [("I", 0.0, 0.12), ("would", 0.12, 0.28), ("use", 0.28, 0.46), ("a", 0.46, 0.58),
+             ("map", 0.58, 1.16), ("to", 1.16, 2.82), ("store", 2.82, 3.14)]
+    ws = tuple({"text": t, "start": s, "end": e} for t, s, e in words)
+    a = AnswerWindow(index=0, start_seconds=0.0, end_seconds=3.14, word_count=len(ws),
+                     text=" ".join(w["text"] for w in ws), gap_before_seconds=None, complete=True, words=ws)
+    m = measure_answer(a)
+    assert m["long_pause_count"] == 1 and m["max_pause_seconds"] >= 1.0

@@ -26,7 +26,7 @@ export function SignalGauge({ signal }: { signal?: LiveSignalScore | null }) {
     <section className="ii-section ii-gauge" aria-label="Live signal score">
       <div className="ii-section-head">
         <h2>Live signal score (0–9)</h2>
-        <span className="ii-pill ii-pill-muted">Uncalibrated</span>
+        <span className="ii-pill ii-pill-muted" title="Weights tuned on simulated answers. Not validated on real interviews.">Demo-tuned</span>
       </div>
       <div className="ii-gauge-body">
         <svg viewBox="0 0 200 118" role="img" aria-label={`Signal score ${vm.scoreText} of 9, ${vm.bandLabel}`}>

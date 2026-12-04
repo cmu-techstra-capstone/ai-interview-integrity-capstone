@@ -29,7 +29,7 @@ def test_live_baseline_transcriber_enables_silence_filter(monkeypatch):
     seen = {}
     monkeypatch.setattr(processor, "create_transcriber", lambda name, **kw: seen.update(name=name, **kw) or object())
     processor.default_transcriber_factory(None)
-    assert seen == {"name": FASTER_WHISPER_BASELINE_NAME, "vad_filter": True}
+    assert seen["name"] == FASTER_WHISPER_BASELINE_NAME and seen["vad_filter"] is True
 
 
 def test_other_transcribers_are_untouched(monkeypatch):
@@ -37,3 +37,26 @@ def test_other_transcribers_are_untouched(monkeypatch):
     monkeypatch.setattr(processor, "create_transcriber", lambda name, **kw: seen.update(name=name, **kw) or object())
     processor.default_transcriber_factory("whisperx")
     assert seen == {"name": "whisperx"}
+
+
+def test_reworded_overlap_is_dropped_by_time():
+    # Real call: window 2 re-heard "to fix him" as "to fix a minor bug"; text matching kept both.
+    words = [
+        {"text": "to", "start": 121.0, "end": 121.2},
+        {"text": "fix", "start": 121.2, "end": 121.5},
+        {"text": "a", "start": 121.5, "end": 121.6},
+        {"text": "minor", "start": 121.6, "end": 122.0},
+        {"text": "bug.", "start": 122.9, "end": 123.3},
+        {"text": "I", "start": 123.4, "end": 123.5},
+    ]
+    kept = _drop_already_transcribed(
+        words, through_seconds=122.8, existing_tokens="delay a launch to fix him.".split()
+    )
+    assert [w["text"] for w in kept] == ["bug.", "I"]
+
+
+def test_live_transcriber_cuts_at_short_silences(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(processor, "create_transcriber", lambda name, **kw: seen.update(kw) or object())
+    processor.default_transcriber_factory(None)
+    assert seen["vad_parameters"] == {"min_silence_duration_ms": 500}

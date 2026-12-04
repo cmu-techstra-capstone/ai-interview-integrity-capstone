@@ -37,6 +37,7 @@ class FasterWhisperTranscriber(Transcriber):
         language: str | None = "en",
         word_timestamps: bool = True,
         vad_filter: bool = False,
+        vad_parameters: dict[str, Any] | None = None,
         initial_prompt: str | None = None,
         beam_size: int = 5,
         download_root: str | None = None,
@@ -51,6 +52,7 @@ class FasterWhisperTranscriber(Transcriber):
             language=language,
             word_timestamps=word_timestamps,
             vad_filter=vad_filter,
+            vad_parameters=vad_parameters,
             initial_prompt=initial_prompt,
             beam_size=beam_size,
         )

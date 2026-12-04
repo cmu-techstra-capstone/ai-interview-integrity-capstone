@@ -46,7 +46,12 @@ def default_transcriber_factory(name: str | None) -> Transcriber:
         # Live tab audio has long silences (candidate thinking, interviewer speaking). Without
         # a voice-activity filter Whisper invents short words ("You") for them, which would
         # corrupt the pause and speaking-rate measurements. Offline defaults are unchanged.
-        return create_transcriber(selected, vad_filter=True)
+        # min_silence_duration_ms: cut at pauses of 0.5 s or more (default 2 s). Otherwise
+        # Whisper stretches the word before a pause across the silence and the pause
+        # disappears from the word timestamps, which hides the signal we measure.
+        return create_transcriber(
+            selected, vad_filter=True, vad_parameters={"min_silence_duration_ms": 500}
+        )
     return create_transcriber(selected)
 
 
@@ -302,39 +307,45 @@ def _drop_already_transcribed(
     *,
     through_seconds: float,
     existing_tokens: list[str],
-    tolerance: float = 0.15,
+    boundary_seconds: float = 0.4,
 ) -> list[dict[str, Any]]:
-    """Drop only words we have already transcribed, judged by time and then by text.
+    """Keep only words that lie in audio no earlier window has finalized.
 
-    A word is discarded when BOTH hold:
+    Successive windows overlap, so the shared audio is transcribed again, often with
+    slightly different wording ("to fix him" / "to fix a minor bug"). Matching by text
+    leaves those near-duplicates in (in a real call 23% of words were repeats), which
+    corrupts word counts, speaking rate and pause measurements. So the rule is by time:
 
-    * its end timestamp lies at or before ``through_seconds`` (plus a small
-      tolerance), i.e. it sits in audio a previous window already covered, and
-    * it continues the token suffix we have already finalized.
-
-    A word after ``through_seconds`` is new speech and is kept whatever it says, so
-    genuine repetition survives. If timestamps are missing the word is kept: losing
-    real speech is worse than a duplicated phrase a reviewer can see.
+    * a word whose midpoint is at or before ``through_seconds`` is already covered and is
+      dropped, whatever it says (the first transcription of that audio wins);
+    * a word after ``through_seconds`` is new speech and is kept even if it repeats
+      earlier wording, so genuine repetition survives;
+    * Whisper timestamps drift a little between windows, so for words that begin within
+      ``boundary_seconds`` of the boundary a text check also drops an exact repeat of the
+      words just finalized;
+    * a word without timestamps is kept: losing real speech is worse than a duplicate a
+      reviewer can see.
     """
-    if not words:
-        return []
+    kept: list[dict[str, Any]] = []
+    for w in words:
+        start, end = w.get("start"), w.get("end")
+        if start is None or end is None:
+            kept.append(w)
+            continue
+        if (float(start) + float(end)) / 2.0 <= through_seconds:
+            continue
+        kept.append(w)
 
-    # Leading run of words that fall inside already-transcribed audio.
-    overlap_end = 0
-    for word in words:
-        end = word.get("end")
-        if end is None or float(end) > through_seconds + tolerance:
+    lead = 0
+    for w in kept:
+        start = w.get("start")
+        if start is None or float(start) >= through_seconds + boundary_seconds:
             break
-        overlap_end += 1
-    if overlap_end == 0:
-        return words
-
-    overlap_tokens = [w["text"] for w in words[:overlap_end]]
-    remaining = _dedupe_token_suffix(existing_tokens, overlap_tokens)
-    # Whatever the text check could not account for is kept, followed by everything
-    # that lies beyond the already-transcribed region.
-    keep_from_overlap = words[overlap_end - len(remaining):overlap_end] if remaining else []
-    return [*keep_from_overlap, *words[overlap_end:]]
+        lead += 1
+    if lead:
+        remaining = _dedupe_token_suffix(existing_tokens, [w["text"] for w in kept[:lead]])
+        kept = kept[lead - len(remaining):]
+    return kept
 
 
 def _dedupe_token_suffix(existing: list[str], incoming: list[str]) -> list[str]:

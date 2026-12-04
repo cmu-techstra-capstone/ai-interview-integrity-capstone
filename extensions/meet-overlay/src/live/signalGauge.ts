@@ -23,7 +23,7 @@ const WAITING_TEXT: Record<string, string> = {
 };
 
 export const DEFAULT_NOTE =
-  "Delivery compared with this candidate's own answers. Uncalibrated. Not a probability of AI use. " +
+  "Delivery compared with this candidate's own answers. Tuned on simulated data. Not a probability of AI use. " +
   "A high score means ask a follow-up, never reject.";
 
 function waitingText(signal: LiveSignalScore | undefined): string {

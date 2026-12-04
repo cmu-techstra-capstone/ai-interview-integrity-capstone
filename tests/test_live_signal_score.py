@@ -29,7 +29,7 @@ def test_maximally_polished_answer_scores_nine():
         filler_rate_per_100_words=(0.0, 5.0), self_corrections_per_100_words=(0.0, 2.0),
     ))
     assert s["score"] == 9 and s["band"] == "high"
-    assert s["contributions"][0]["signal"] == "long_pauses_per_100_words"  # biggest weight first
+    assert s["contributions"][0]["signal"] == "words_per_minute"  # biggest weight first
 
 
 def test_less_polished_than_usual_never_goes_negative():
@@ -46,9 +46,10 @@ def test_missing_signal_is_excluded_not_counted_as_zero():
     m = _m(long_pauses_per_100_words=(0.0, 10.0))
     m["self_comparison"]["features"]["words_per_minute"] = {"value": None, "self_median": None}
     s = score_answer(m)
+    # Self-corrections are measured but carry no weight, so they never appear.
     assert {c["signal"] for c in s["contributions"]} == {
-        "long_pauses_per_100_words", "filler_rate_per_100_words", "self_corrections_per_100_words"}
-    assert s["score"] == round(9 * 0.35 / 0.70)
+        "long_pauses_per_100_words", "filler_rate_per_100_words"}
+    assert s["score"] == round(9 * 0.35 / 0.55)
 
 
 def test_bands_match_panel():
@@ -71,3 +72,11 @@ def test_session_gauge_uses_latest_scored_answer():
 
 def test_session_waiting_when_nothing_scored():
     assert session_signal([])["status"] == "waiting"
+
+
+def test_partial_change_scales_against_full_scale():
+    # 15% faster than usual with a 30% full scale is half strength on speed only.
+    s = score_answer(_m(words_per_minute=(172.5, 150.0)))
+    speed = next(c for c in s["contributions"] if c["signal"] == "words_per_minute")
+    assert speed["strength"] == 0.5
+    assert s["score"] == round(9 * 0.45 * 0.5)
