@@ -131,6 +131,8 @@ off the laptop and needs team approval.
 
 ## Further reading
 
+- `docs/README.md`: index of all docs, grouped by purpose
+- `docs/HANDOFF.md`: one-page current status and open decisions
 - `docs/signal-score-tuning.md`: how the score works and how it was tuned
 - `docs/architecture.md`: system design
 - `docs/PROJECT_STATE.md`: detailed project status

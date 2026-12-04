@@ -1,16 +1,14 @@
 # AI-Powered Interview Integrity Monitoring Platform — Project State
 
 > **Single source of truth for the project's current technical state.**
-> Last updated: **2026-11-28** (integration branch `integration/live-e2e-v2`, based on
-> `leo/research-on-main`; Phase 7: live streaming transcription wired off the capture
-> request path, durable live sessions, review dashboard on the trunk, research adapters
-> connected to the real trained models and honestly unavailable without artifacts,
-> staged-interview ingestion/coverage/evaluation ready for recordings).
+> Last updated: **2026-12-03** (integration branch `integration/live-e2e-v2`, PR #13).
+> Phase 8: live answer scoring, follow-up suggestions, real-data review dashboard and fixes
+> from the first real Google Meet calls. One-page summary: [HANDOFF.md](HANDOFF.md).
 > Rule: every meaningful change updates this file **in the same PR**. Don't delete past
 > decisions; mark them superseded and say why. If this file and the code disagree, the
 > code wins. Fix this file.
 
-Repository: `cmu-techstra-capstone/ai-interview-integrity-capstone` (private). The
+Repository: `cmu-techstra-capstone/ai-interview-integrity-capstone` (public as of 2026-12-03). The
 earlier personal repo `aman-1503/ai-interview-integrity-capstone` is no longer used.
 
 ---
@@ -504,13 +502,15 @@ actually validated and recorded in §5 and §19.
 
 ## 18. Immediate Next Steps
 
-1. **Teammate runs real faster-whisper + Meet verification** using
-   [LIVE_STT_TEAMMATE_TESTING.md](LIVE_STT_TEAMMATE_TESTING.md) (this laptop lacks package/weights).
-2. **Decide whether to vendor research classifier artifacts** for live audio/text adapters.
-3. **Teammate runs the STT benchmark and Docker validation** (validation guide §2 + §4).
-4. **Team review and merge of PRs #1–#5**, in order (PR #10 remains stacked on #5).
-5. **Team decides the staged-pilot protocol** (condition assignment, audio tracks, retention, IRB), then records 2–3 pilots.
-6. **Confirm Aditi model adapter contract** (see `ADITI_CONFIRMATION_NEEDED`).
+Superseded list (2026-11-28) replaced; see [HANDOFF.md](HANDOFF.md) for the current one-page view.
+
+1. **Dataset licensing:** confirm whether research-dataset-derived files in `processed/` and `manifests/`
+   may be public, or remove them (the repo is public).
+2. **Merge PR #13** into `main`; close #7, #12 and #14, which it already contains (#14's files are identical).
+3. **Decide on cloud hosting** of the helper (candidate audio would leave the laptop).
+4. **Collect calibration data** (real interviews with known conditions) before reading the score as more
+   than "unusual delivery for this candidate".
+5. Move audio capture from `ScriptProcessorNode` to `AudioWorkletNode`.
 
 ---
 
@@ -698,3 +698,33 @@ dist verification. Dashboard: `tsc -b` clean, 16 tests, build OK.
 **Not verified:** no real local STT inference (weights absent), no hosted provider, no
 manual Google Meet walkthrough, and no prediction from a real trained artifact on real
 interview audio. None of these may be described as working until they are run.
+
+## Phase 8 — live scoring, follow-ups, review dashboard (2026-12-03)
+
+Verified on real Google Meet calls (4 staged sessions) with local faster-whisper.
+
+- **Fixed (found in real calls):** the extension's `fetch` was called without a valid receiver
+  ("Illegal invocation"), so no live request ever left the browser; Whisper invented words in silence
+  (live transcriber now uses the VAD filter, cutting at 0.5 s); overlapping STT windows duplicated 23%
+  of words (merge is now by time); pauses were hidden inside stretched word timestamps (counted from
+  word length too); captured audio was played back twice (echo).
+- **Answers and measurements** (`live/answers.py`, `live/answer_features.py`): silence-split answers,
+  speed / long pauses / fillers / self-corrections, compared with the median of the candidate's other
+  complete answers (≥ 3).
+- **Signal score** (`live/signal_score.py`): uncalibrated 0–9, demo-tuned on simulated answers
+  (`experiments/signal_score/`, [signal-score-tuning.md](signal-score-tuning.md)). The API keeps
+  `calibrated: false`. Follow-up questions for every answer scoring ≥ 3 (question bank + quote).
+- **Meet panel:** live-only; consent + Start/Stop, gauge, follow-ups; resizable; restyled.
+- **Dashboard** (`frontend/src/review/`): real sessions are the home page, in the Techstra theme;
+  sample dashboard kept at `#/interviews`. Static hosting on Cloudflare (`npm run deploy`); real data
+  stays local by design.
+- **Repo:** product-first README, `scripts/start-helper.sh`, docs index, tag `working-2026-12-03`.
+
+### Verification status
+
+759 Python tests pass. Extension: 87 vitest, build + dist verification. Dashboard: 23 tests, build OK.
+Real Meet calls: transcription, answer splitting, live scoring and follow-ups observed working.
+
+**Not verified:** score accuracy on real (non-staged) interviews; multi-speaker separation; any
+cloud deployment of the helper.
+

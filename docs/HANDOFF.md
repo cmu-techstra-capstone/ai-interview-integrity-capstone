@@ -1,151 +1,58 @@
-# Integration Handoff — `integration/live-e2e-v2`
+# Handoff: current status
 
-**Branch:** `integration/live-e2e-v2`  
-**Last updated:** 2026-11-29  
-**PR target:** `main`
+**Branch:** `integration/live-e2e-v2` (PR #13 → `main`) · **Updated:** 2026-12-03 ·
+**Safe point:** tag `working-2026-12-03`
 
-This branch stacks on `leo/research-on-main` (Leo's visual research work, formerly
-PRs #6/#9/#11, ported onto `main`). The integration adds live streaming transcription,
-durable session storage, and the stored-session display layer for the Meet overlay panel.
+How to set up and run everything: see the main [README](../README.md).
 
----
+## What works (verified on real Google Meet calls, 2026-12-03)
 
-## What is in this branch (not in main)
+- **Live capture:** the extension captures the Meet tab's audio after consent and streams it to
+  the local helper. The candidate is heard once, with no echo.
+- **Transcription:** local faster-whisper (small, CPU, int8) with a voice-activity filter. Silence
+  produces no invented words, and overlapping windows produce no duplicate words.
+- **Answers and measurements:** speech is split into answers at ≥ 2.5 s of silence. Each answer gets
+  speaking speed, long pauses (including pauses hidden inside stretched words) and fillers,
+  compared with the median of the same candidate's other answers.
+- **Live 0–9 score + follow-ups in the panel:** scored after 3 earlier answers. Follow-up questions
+  appear from a score of 3, built from a fixed question bank plus a quote of the answer (no external model).
+  In the staged test, hesitant answers stayed low and a read-aloud answer scored 9.
+- **Review dashboard (Techstra theme):** list of real interviews, plus per-interview analysis, score
+  chart, usual delivery, answer cards with transcript, reasons, follow-ups and reviewer notes,
+  full transcript, export and delete.
 
-### Inherited from `leo/research-on-main` (not Aman's work)
-Leo's research port: head-pose + gaze, baseline-relative look-away events, follow-up rule,
-LLM reviewer brief, synthetic-positive pipeline, HANSEN / ALLSSTAR research. These arrive
-as-is; do not rebase or squash them.
-
-### Integration work added on this branch (Aman)
-Commits from `71c0b5e` through `d504af2`:
-
-| Commit | Summary |
-|---|---|
-| `71c0b5e` | Streaming STT abstraction, candidate adapters, replay benchmark |
-| `2140722` | Persist live sessions; keep research analysis off the capture path |
-| `744aef3` | Show saved live sessions and honest result states in the Meet panel |
-| `32738ea` | Model adapters with trusted-root gate before any pickle load |
-| `2baff3c` | Fix live transcript timeline, segment order, speaker, memory bounds |
-| `183266a` | Connect streaming transcription to the live Meet path, off the request path |
-| `1a5be50` | Bring the review dashboard onto the integration trunk |
-| `4d3c7fd` | Declare the research-models extra and ignore the live session store |
-| `f1200b0` | Staged-interview ingestion, condition coverage and grouped evaluation |
-| `668823d` | Connect live research adapters to the real trained models |
-| `3468977` | Preserve transcript history and capture-time offsets through failure and overload |
-| `4aa2929` | Record Phase 7 state and verified model/STT readiness (PROJECT_STATE.md) |
-| `2ec9093` | Freeze `live_model_result.v1`; carry result provenance through persistence |
-| `67bfa2b` | Checkpoint before checking out main |
-| `d504af2` | Wire stored-session state into live result view and overlay panel |
-
----
-
-## Verification results (2026-11-29, commit `748df9f`, macOS, Python 3.13.5, Node 20.20.0)
-
-Run by Aditi's agent in a clean worktree.
+## Verified
 
 | Check | Result |
 |---|---|
-| `pytest -q` (`.[dev,api,research-models]`) | **628 passed, 0 failed, 96 skipped** |
-| `extensions/meet-overlay`: `npm ci`, `npm test`, `npm run build` | **81 tests passed (11 files)**; build + dist verification OK |
-| `frontend`: `npm ci`, `npm test`, `npm run build` | **16 tests passed**; `tsc -b` + vite build OK |
+| `pytest -q` | 759 passed |
+| Meet panel `npm test` + build | 87 passed, dist verified |
+| Dashboard `npm test` + build | 23 passed |
+| Clean-install check | `pip install -e ".[api,stt-faster-whisper]"` alone runs the helper |
+| Live Meet calls | 4 staged calls (see `docs/signal-score-tuning.md` for the scored one) |
 
-Skips in the Python run: ffmpeg/ffprobe not installed on the test machine (most of the 96:
-ingestion, pipeline, staged, storage, STT baseline, transcript baseline) and optional
-`torch` / text-research extras not installed. These paths are **not** covered by this run.
+## Honest limits
 
-## What has NOT been verified
+- The score is **tuned on simulated answers**, not validated on real interviews. It measures delivery
+  relative to the candidate, not AI use; prepared or expert speakers can score high.
+- When interviewer and candidate share a device, both voices are transcribed together.
+- One laptop, one user. The hosted dashboard (Cloudflare) shows design and sample data only; real
+  interviews are readable only on the laptop that recorded them.
+- Research classifiers (ALLSSTAR / HANSEN) are not bundled and show as unavailable.
 
-- Python tests that need **ffmpeg/ffprobe** or **torch** (skipped above).
-- **No real faster-whisper inference** run.
-- **No live Meet walkthrough** performed.
-- **Research classifier artifacts not bundled** — ALLSSTAR / HANSEN adapters return
-  `model_unavailable`. No live audio/text prediction from a real trained artifact.
-- **Model baseline reproduction and improvement are pending.** Improved detection has
-  not been demonstrated.
+## Decisions needed (team / Techstra)
 
-PR stays **draft** until the items above are verified.
+1. **Dataset licensing:** `processed/` and `manifests/` contain data derived from research datasets
+   (e.g. Michigan deception transcripts) in a **public** repo. Confirm licences or remove them.
+2. **Merge plan:** PR #13 already contains #12 (research port), #7 (frontend mock) and #14 (video
+   analysis in the dashboard; files identical as of 2026-12-03). Close those three after merging #13.
+3. **Cloud hosting of the helper:** would send candidate audio off the laptop; needs approval,
+   consent and retention rules.
+4. **Calibration data:** real interviews with known conditions are needed before the score means more
+   than "unusual delivery for this person".
 
----
+## Known follow-ups
 
-## Remaining work for a friend to verify
-
-### 1. Python test suite
-
-```bash
-git clone https://github.com/cmu-techstra-capstone/ai-interview-integrity-capstone.git
-cd ai-interview-integrity-capstone
-git fetch origin
-git checkout integration/live-e2e-v2
-git pull --ff-only origin integration/live-e2e-v2
-git rev-parse HEAD   # record this hash
-
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
-pytest -q
-# Expected: existing suite passes; new live-session persistence tests pass
-```
-
-### 2. Meet overlay build + tests
-
-```bash
-# From the repo root (requires Node ≥ 18, npm)
-cd extensions/meet-overlay
-npm ci
-npm test          # run jest; storedSessionState + resultView tests are new
-npm run build     # confirm dist is generated without error
-
-cd ../../frontend
-npm ci
-npm test
-npm run build
-```
-
-Record the final test counts and any failures.
-
-### 3. STT + live Meet walkthrough (needs weights + disk)
-
-Follow **[LIVE_STT_TEAMMATE_TESTING.md](LIVE_STT_TEAMMATE_TESTING.md)** in full.
-Requires `faster-whisper` weights (~500 MB free) and a real Chrome + Meet session.
-
-```bash
-# One-time model populate (see §C of LIVE_STT_TEAMMATE_TESTING.md)
-source .venv/bin/activate
-pip install -e ".[api,dev,stt-faster-whisper]"
-python - <<'PY'
-from interview_integrity.transcription.adapters.faster_whisper import FasterWhisperTranscriber
-FasterWhisperTranscriber(model_size="small", device="cpu", compute_type="int8",
-                         word_timestamps=True, allow_download=True)
-print("ready")
-PY
-
-# Start the API
-INTERVIEW_INTEGRITY_API_ALLOWED_ORIGINS="chrome-extension://<your-ext-id>" \
-  python -m interview_integrity.api.app
-```
-
-Then load the Meet extension, start a call, enable Live mode, and confirm:
-- Transcript segments appear in the Live Results panel.
-- Segments persist across panel close/reopen (the new storedSessionState behaviour).
-- `model_unavailable` shown for research classifiers (expected).
-
-### 4. Report results
-
-Add a row to `docs/PROJECT_STATE.md` §5 for each verified run, then open a follow-up
-commit on this branch (or a new PR) with the updated state.
-
----
-
-## Branch tracking / push note
-
-This branch currently has upstream set to `origin/leo/research-on-main`. Before
-pushing, the upstream is reset to `origin/integration/live-e2e-v2` (a same-named
-remote branch). **Do not push to Leo's branch.**
-
----
-
-## Contacts
-
-- Aman Prabhune (`aprabhun@andrew.cmu.edu`) — integration work, Python backend, overlay API
-- Leo — visual research layer (commits before `71c0b5e` on this branch)
+- The extension uses the deprecated `ScriptProcessorNode`; move to `AudioWorkletNode` before Chrome removes it.
+- The hosted dashboard's offline message suggests a helper command that the helper refuses for
+  non-local origins; it should point to `http://127.0.0.1:5173` instead.
