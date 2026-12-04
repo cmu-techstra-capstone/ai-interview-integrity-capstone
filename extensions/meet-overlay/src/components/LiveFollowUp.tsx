@@ -13,7 +13,7 @@ export function LiveFollowUp({ signal }: { signal?: LiveSignalScore | null }) {
         {followup && <span className="ii-pill ii-pill-muted">Answer {followup.answer_index + 1}</span>}
       </div>
       {!followup ? (
-        <p className="ii-empty">Appears when an answer scores 4 or higher.</p>
+        <p className="ii-empty">Appears when an answer scores 3 or higher.</p>
       ) : (
         <>
           <p className="ii-meta">Why: {followup.reason}</p>

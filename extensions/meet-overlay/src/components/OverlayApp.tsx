@@ -20,6 +20,7 @@ import { LiveTranscript } from "./LiveTranscript";
 import { ModeSwitcher, type OverlayMode } from "./ModeSwitcher";
 import { OfflineAnalysisControls } from "./OfflineAnalysisControls";
 import { SessionControls } from "./SessionControls";
+import { SessionLinks } from "./SessionLinks";
 import { SignalGauge } from "./SignalGauge";
 import { CaptureStatus } from "../types/capture";
 
@@ -293,8 +294,6 @@ export function OverlayApp({ onClose, startOpen = false }: OverlayAppProps) {
         </header>
 
         <div className="ii-body">
-          {mode !== "live" && <ModeSwitcher mode={mode} onChange={onModeChange} />}
-
           {mode === "demo" ? (
             <>
               <SessionControls
@@ -368,24 +367,15 @@ export function OverlayApp({ onClose, startOpen = false }: OverlayAppProps) {
               />
               <SignalGauge signal={(storedSession.stored ?? live.snapshot.live)?.signal_score} />
               <LiveFollowUp signal={(storedSession.stored ?? live.snapshot.live)?.signal_score} />
-              <details className="ii-details">
-                <summary>Details: transcript, session, other modes</summary>
-                <div className="ii-details-body">
-                  <ModeSwitcher mode={mode} onChange={onModeChange} />
-                  <LiveResultsPanel
-                    snapshot={live.snapshot}
-                    stored={storedSession.stored}
-                    storedError={storedSession.error}
-                    storedLoading={storedSession.loading}
-                    expanded={wide}
-                    onDeleted={() => {
-                      storedSession.clear();
-                      live.resetLocal();
-                      void live.refresh();
-                    }}
-                  />
-                </div>
-              </details>
+              <SessionLinks
+                sessionId={live.snapshot.reviewSessionId ?? storedSession.stored?.session_id ?? null}
+                capturing={isCaptureActiveStatus(live.snapshot.status)}
+                onDeleted={() => {
+                  storedSession.clear();
+                  live.resetLocal();
+                  void live.refresh();
+                }}
+              />
             </>
           )}
         </div>

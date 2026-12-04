@@ -107,7 +107,7 @@ GENERIC_FOLLOWUPS = (
     "Can you give a specific example from your own experience?",
     "What trade-offs did you consider before deciding?",
 )
-FOLLOWUP_MIN_SCORE = 4  # "worth a second look" and above
+FOLLOWUP_MIN_SCORE = 3  # suggest follow-ups from the top of the low band upward
 
 
 def _quote(text: str, max_words: int = 8) -> str:

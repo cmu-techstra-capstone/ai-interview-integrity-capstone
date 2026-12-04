@@ -103,3 +103,9 @@ def test_session_signal_carries_followup_for_latest_answer():
     s = session_signal(answers)
     assert s["followup"]["answer_index"] == 0 and "caching" in s["followup"]["questions"][0]
     assert session_signal([])["followup"] is None
+
+
+def test_followup_threshold_is_three():
+    assert suggest_followups({"status": "scored", "score": 2, "contributions": []}, "text") is None
+    f = suggest_followups({"status": "scored", "score": 3, "answer_index": 1, "contributions": []}, "text here")
+    assert f is not None and len(f["questions"]) == 2
