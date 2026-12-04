@@ -214,21 +214,14 @@ async function startCapture(streamId: string, tabId: number): Promise<void> {
 
     const audioContext = new AudioContext();
     const sourceNode = audioContext.createMediaStreamSource(stream);
-    // Preserve remote Meet playback.
+    // Tab capture mutes the tab locally, so play the captured audio back exactly once.
+    // An extra <audio> element playing the same stream used to run alongside this path,
+    // so attendees were heard twice, a few milliseconds apart (an echo).
     sourceNode.connect(audioContext.destination);
     if (audioContext.state === "suspended") {
       await audioContext.resume();
     }
-
-    let audioEl: HTMLAudioElement | null = null;
-    try {
-      audioEl = new Audio();
-      audioEl.srcObject = stream;
-      audioEl.autoplay = true;
-      await audioEl.play();
-    } catch {
-      audioEl = null;
-    }
+    const audioEl: HTMLAudioElement | null = null;
 
     // Tap for PCM chunking without adding audible gain.
     const processor = audioContext.createScriptProcessor(4096, 1, 1);
