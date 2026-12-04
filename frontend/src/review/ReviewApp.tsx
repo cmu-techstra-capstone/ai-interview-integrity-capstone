@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronRight, Headphones, ListVideo } from "lucide-react";
+import { logo } from "../logo";
 import { createLiveApi, LiveApiError } from "../live/liveSessions";
 import type { LiveSegment } from "../live/liveSessions";
 import {
@@ -42,37 +44,56 @@ function useRoute(): Route {
 
 // ------------------------------------------------------------------ shell
 
-function Shell({ children, connected }: { children: React.ReactNode; connected: boolean | null }) {
+function Shell({
+  children,
+  connected,
+  crumb,
+  count,
+}: {
+  children: React.ReactNode;
+  connected: boolean | null;
+  crumb: string;
+  count: number | null;
+}) {
   return (
-    <div className="rv">
-      <div className="rv-glow rv-glow-a" aria-hidden="true" />
-      <div className="rv-glow rv-glow-b" aria-hidden="true" />
-      <div className="rv-grain" aria-hidden="true" />
-      <header className="rv-top">
-        <a className="rv-brand" href="#/live">
-          <span className="rv-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18">
-              <path d="M4 16 L9 9 L13 13 L20 5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
-          <span>
-            <strong>Integrity</strong>
-            <em>Interview review</em>
-          </span>
+    <div className="app-shell">
+      <aside className="sidebar">
+        <a className="brand brand-v2" href="#/live" aria-label="Techstra live interviews">
+          <img src={logo} alt="Techstra Solutions" />
         </a>
-        <nav className="rv-nav">
-          <a href="#/live" className="rv-nav-active">Interviews</a>
+        <nav>
+          <a className="nav-item active" href="#/live">
+            <Headphones size={19} />
+            Live interviews{count !== null && <span>{count}</span>}
+          </a>
+          <a className="nav-item" href="#/interviews">
+            <ListVideo size={19} />
+            Sample interviews
+          </a>
         </nav>
-        <span className={`rv-conn rv-conn-${connected === null ? "wait" : connected ? "on" : "off"}`}>
-          <i aria-hidden="true" />
-          {connected === null ? "Connecting" : connected ? "Local helper connected" : "Helper offline"}
-        </span>
-      </header>
-      <main className="rv-main">{children}</main>
-      <footer className="rv-foot">
-        <span>Scores compare each answer with the same candidate's other answers. Tuned on simulated data; not a probability of AI use.</span>
-        <a href="#/interviews">Sample data</a>
-      </footer>
+      </aside>
+      <div className="main-shell">
+        <header className="topbar">
+          <div>
+            <span className="breadcrumb">Techstra</span>
+            <ChevronRight size={14} />
+            <b>{crumb}</b>
+          </div>
+          <div className="topbar-right">
+            <span className={`rv-conn rv-conn-${connected === null ? "wait" : connected ? "on" : "off"}`}>
+              <i aria-hidden="true" />
+              {connected === null ? "Connecting…" : connected ? "Live data · local helper" : "Helper offline"}
+            </span>
+          </div>
+        </header>
+        <main>
+          <div className="rv">{children}</div>
+          <footer className="rv-foot">
+            Scores compare each answer with the same candidate's other answers. Tuned on simulated
+            data; not a probability of AI use.
+          </footer>
+        </main>
+      </div>
     </div>
   );
 }
@@ -129,19 +150,10 @@ function ScoreRing({ score, band }: { score: number | null; band: Band | undefin
   const r = 52;
   const c = 2 * Math.PI * r;
   const frac = score === null ? 0 : score / 9;
-  const color = score === null ? "rgba(255,255,255,0.18)" : bandColor(band);
+  const color = score === null ? "#d9dde1" : bandColor(band);
   return (
     <svg className="rv-ring" viewBox="0 0 140 140" role="img" aria-label={score === null ? "Not scored" : `Highest score ${score} of 9`}>
-      <defs>
-        <filter id="rv-glow" x="-50%" y="-50%" width="200%" height="200%">
-          <feGaussianBlur stdDeviation="4" result="b" />
-          <feMerge>
-            <feMergeNode in="b" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-      </defs>
-      <circle cx="70" cy="70" r={r} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="10" />
+      <circle cx="70" cy="70" r={r} fill="none" stroke="#eef0f2" strokeWidth="10" />
       <circle
         cx="70"
         cy="70"
@@ -152,7 +164,7 @@ function ScoreRing({ score, band }: { score: number | null; band: Band | undefin
         strokeLinecap="round"
         strokeDasharray={`${c * frac} ${c}`}
         transform="rotate(-90 70 70)"
-        filter={score === null ? undefined : "url(#rv-glow)"}
+        
       />
       <text x="70" y="76" textAnchor="middle" className="rv-ring-num">
         {score === null ? "–" : score}
@@ -197,7 +209,7 @@ function ScoreTimeline({
             </linearGradient>
           ))}
           <pattern id="rv-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="6" stroke="rgba(255,255,255,0.18)" strokeWidth="2" />
+            <line x1="0" y1="0" x2="0" y2="6" stroke="#cfd4d8" strokeWidth="2" />
           </pattern>
         </defs>
         {/* band zones */}
@@ -236,7 +248,7 @@ function ScoreTimeline({
                 height={y(0) - top}
                 rx="4"
                 fill={scored ? `url(#rv-bar-${s.band})` : "url(#rv-hatch)"}
-                stroke={scored ? "none" : "rgba(255,255,255,0.22)"}
+                stroke={scored ? "none" : "#c3c9ce"}
                 strokeDasharray={scored ? undefined : "3 3"}
                 opacity={hover === null || hover === i ? 1 : 0.45}
               />
@@ -293,7 +305,7 @@ function Sparkline({ values }: { values: (number | null)[] }) {
       <path d={area} fill="url(#rv-spark-fill)" />
       <path d={d} fill="none" stroke="var(--rv-accent)" strokeWidth="2" strokeLinejoin="round" />
       {pts.map((p) => (
-        <circle key={p.i} cx={x(p.i)} cy={yy(p.v)} r="4" fill="var(--rv-bg)" stroke="var(--rv-accent)" strokeWidth="2">
+        <circle key={p.i} cx={x(p.i)} cy={yy(p.v)} r="4" fill="#ffffff" stroke="var(--rv-accent)" strokeWidth="2">
           <title>{`Answer ${p.i + 1}: ${fmtNumber(p.v)} words/min`}</title>
         </circle>
       ))}
@@ -387,7 +399,13 @@ function ReviewNote({ note, onChange }: { note: Note | undefined; onChange: (n: 
 
 // ------------------------------------------------------------------ list page
 
-function ListPage({ onConnected }: { onConnected: (c: boolean) => void }) {
+function ListPage({
+  onConnected,
+  onCount,
+}: {
+  onConnected: (c: boolean) => void;
+  onCount: (n: number) => void;
+}) {
   const [rows, setRows] = useState<ReviewSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -399,6 +417,7 @@ function ListPage({ onConnected }: { onConnected: (c: boolean) => void }) {
         .then((d) => {
           if (!live) return;
           setRows((d.sessions as ReviewSummary[]).slice().sort((a, b) => b.created_at - a.created_at));
+          onCount(d.sessions.length);
           setError(null);
           onConnected(true);
         })
@@ -413,7 +432,7 @@ function ListPage({ onConnected }: { onConnected: (c: boolean) => void }) {
       live = false;
       window.clearInterval(t);
     };
-  }, [onConnected]);
+  }, [onConnected, onCount]);
 
   const totals = useMemo(() => {
     const r = rows ?? [];
@@ -431,8 +450,7 @@ function ListPage({ onConnected }: { onConnected: (c: boolean) => void }) {
   return (
     <>
       <section className="rv-hero">
-        <p className="rv-kicker">Post-interview review</p>
-        <h1>Interviews</h1>
+        <h1>Live interviews</h1>
         <p className="rv-lede">Every Meet session captured by the panel, with how each answer compared to the candidate's own usual delivery.</p>
       </section>
 
@@ -681,7 +699,8 @@ function SessionPage({ id, onConnected }: { id: string; onConnected: (c: boolean
         {answers.map((a) => {
           const sig = signals.find((s) => s.answer_index === a.index);
           const feats = a.measurements.self_comparison.features ?? {};
-          const reasons = (sig?.contributions ?? []).filter((c) => c.strength >= MIN_REASON_STRENGTH);
+          const flagged = sig?.status === "scored" && (sig.score ?? 0) >= FOLLOWUP_MIN_SCORE;
+          const reasons = flagged ? (sig?.contributions ?? []).filter((c) => c.strength >= MIN_REASON_STRENGTH) : [];
           return (
             <article
               key={a.index}
@@ -780,16 +799,21 @@ function SessionPage({ id, onConnected }: { id: string; onConnected: (c: boolean
 export default function ReviewApp() {
   const route = useRoute();
   const [connected, setConnected] = useState<boolean | null>(null);
+  const [count, setCount] = useState<number | null>(null);
   const onConnected = useCallback((c: boolean) => setConnected(c), []);
   useEffect(() => {
-    document.title = "Integrity · Interview review";
+    document.title = "Techstra | Live interviews";
   }, []);
   return (
-    <Shell connected={connected}>
+    <Shell
+      connected={connected}
+      count={count}
+      crumb={route.page === "session" ? "Interview review" : "Live interviews"}
+    >
       {route.page === "session" ? (
         <SessionPage key={route.id} id={route.id} onConnected={onConnected} />
       ) : (
-        <ListPage onConnected={onConnected} />
+        <ListPage onConnected={onConnected} onCount={setCount} />
       )}
     </Shell>
   );
