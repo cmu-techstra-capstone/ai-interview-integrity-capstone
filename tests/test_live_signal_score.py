@@ -1,4 +1,4 @@
-from interview_integrity.live.signal_score import band, score_answer, session_signal, suggest_followups
+from interview_integrity.live.signal_score import band, score_answer, session_signal, session_summary, suggest_followups
 
 
 def _m(complete=True, status="compared", **feats):
@@ -109,3 +109,17 @@ def test_followup_threshold_is_three():
     assert suggest_followups({"status": "scored", "score": 2, "contributions": []}, "text") is None
     f = suggest_followups({"status": "scored", "score": 3, "answer_index": 1, "contributions": []}, "text here")
     assert f is not None and len(f["questions"]) == 2
+
+
+def test_every_flagged_answer_carries_its_own_followup_and_summary_counts_them():
+    hot = _m(words_per_minute=(220.0, 150.0), long_pauses_per_100_words=(0.0, 10.0))
+    answers = [
+        {"index": 0, "start_seconds": 0, "end_seconds": 5, "text": "first", "measurements": _m(status="insufficient_baseline")},
+        {"index": 1, "start_seconds": 10, "end_seconds": 15, "text": "caching layer answer", "measurements": hot},
+        {"index": 2, "start_seconds": 20, "end_seconds": 25, "text": "calm", "measurements": _m()},
+    ]
+    s = session_signal(answers)
+    assert s["answers"][1]["followup"]["answer_index"] == 1
+    assert s["answers"][0]["followup"] is None and s["answers"][2]["followup"] is None
+    assert session_summary(s) == {"answers": 3, "scored": 2, "flagged": 1, "max_score": s["answers"][1]["score"],
+                                  "scores": [None, s["answers"][1]["score"], 0]}

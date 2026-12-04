@@ -141,8 +141,11 @@ def session_signal(
     per_answer = []
     for a in answers:
         s = score_answer(a.get("measurements") or {}, signals)
-        per_answer.append({"answer_index": a["index"], "start_seconds": a["start_seconds"],
-                           "end_seconds": a["end_seconds"], **s})
+        entry = {"answer_index": a["index"], "start_seconds": a["start_seconds"],
+                 "end_seconds": a["end_seconds"], **s}
+        # Per-answer follow-ups so a post-interview reviewer sees them for every flagged answer.
+        entry["followup"] = suggest_followups({**entry}, a.get("text", ""))
+        per_answer.append(entry)
     scored = [p for p in per_answer if p["status"] == "scored"]
     current = scored[-1] if scored else None
     followup = None
@@ -158,4 +161,18 @@ def session_signal(
         "followup": followup,
         "answers": per_answer,
         "note": "Delivery compared with this candidate's own answers. Not a probability of AI use.",
+    }
+
+
+def session_summary(signal: dict[str, Any]) -> dict[str, Any]:
+    """Compact numbers for a sessions list: answers, scored, flagged (>= follow-up score), max."""
+    answers = signal.get("answers") or []
+    scored = [a for a in answers if a.get("status") == "scored"]
+    scores = [int(a["score"]) for a in scored]
+    return {
+        "answers": len(answers),
+        "scored": len(scored),
+        "flagged": sum(1 for s in scores if s >= FOLLOWUP_MIN_SCORE),
+        "max_score": max(scores) if scores else None,
+        "scores": [a.get("score") if a.get("status") == "scored" else None for a in answers],
     }

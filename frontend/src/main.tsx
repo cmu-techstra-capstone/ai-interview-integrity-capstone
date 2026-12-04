@@ -1,20 +1,24 @@
 import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import LiveRoute, { readLiveRoute } from "./live/LivePage";
+import ReviewApp from "./review/ReviewApp";
 import "./styles.css";
 import "./live/live.css";
+import "./review/review.css";
 
-// `#/live` and `#/live/<session-id>` show stored real Meet sessions; every other route is the
-// existing review dashboard, unchanged.
+// Real interviews are the home page (`#/`, `#/live`, `#/live/<session-id>`, which the Meet
+// panel's "Open in dashboard" link uses). The original sample-data dashboard stays reachable
+// at `#/interviews` and `#/overview`.
+const isSample = () => /^#\/(interviews|overview)/.test(location.hash);
+
 function Root() {
-  const [live, setLive] = useState(() => readLiveRoute() !== null);
+  const [sample, setSample] = useState(isSample);
   useEffect(() => {
-    const onHash = () => setLive(readLiveRoute() !== null);
+    const onHash = () => setSample(isSample());
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  return live ? <LiveRoute /> : <App />;
+  return sample ? <App /> : <ReviewApp />;
 }
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

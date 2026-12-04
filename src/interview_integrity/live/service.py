@@ -22,7 +22,7 @@ from typing import Any
 
 from .analysis import AnalysisScheduler, AnalysisTarget, build_results_view
 from .answer_features import answers_view
-from .signal_score import session_signal
+from .signal_score import session_signal, session_summary
 from .repository import SessionRepository
 from .session import LiveSession
 
@@ -237,6 +237,17 @@ class LiveService:
                     "final_segments": r["final_segments"],
                     "findings_count": r["finding_count"],
                     "retention": self._retention_for(r),
+                    # Per-session score summary for the dashboard list (stopped sessions are
+                    # scored with every answer complete).
+                    "signal": session_summary(
+                        session_signal(
+                            answers_view(
+                                self.repo.list_segments(r["session_id"]),
+                                now_seconds=None,
+                                session_open=False,
+                            )
+                        )
+                    ),
                 }
             )
         return out

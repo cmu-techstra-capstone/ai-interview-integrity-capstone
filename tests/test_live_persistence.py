@@ -584,3 +584,13 @@ def test_payload_exposes_uncalibrated_signal_score(client):
     _feed(client, sid, 3)
     sig = client.get(f"/v1/live/sessions/{sid}").json()["live"]["signal_score"]
     assert sig["calibrated"] is False and sig["status"] == "waiting" and sig["current"] is None
+
+
+def test_session_list_carries_signal_summary(settings):
+    c = _client(settings, words=MANY_WORDS)
+    sid = _start(c)
+    _feed(c, sid, 6)
+    c.post(f"/v1/live/sessions/{sid}/stop")
+    row = c.get("/v1/live/sessions").json()["sessions"][0]
+    assert set(row["signal"]) == {"answers", "scored", "flagged", "max_score", "scores"}
+    assert row["signal"]["answers"] >= 1
