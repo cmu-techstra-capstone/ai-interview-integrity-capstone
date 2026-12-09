@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Headphones, ListVideo } from "lucide-react";
 import { logo } from "../logo";
 import { createLiveApi, LiveApiError } from "../live/liveSessions";
-import type { LiveSegment } from "../live/liveSessions";
+import type { LiveSegment, TimelineItem } from "../live/liveSessions";
+import { AnalysisImportError, importAnalysis } from "../videoAnalysis";
+import { parseOffset, videoSummaryOf } from "./video";
 import {
   BAND_LABEL,
   FOLLOWUP_MIN_SCORE,
@@ -518,6 +520,163 @@ function Stat({ label, value, accent }: { label: string; value: number | string;
   );
 }
 
+// ------------------------------------------------------------------ video findings
+
+const VIDEO_TONE: Record<string, string> = {
+  suggest_followup: "rv-vstatus-ask",
+  no_pattern: "rv-vstatus-none",
+  insufficient_evidence: "rv-vstatus-na",
+};
+
+/**
+ * Attach a post-interview video analysis (analyze_video.py JSON) to this stopped session and show
+ * what the helper stored. Video findings are a separate source: they never change live scores.
+ */
+function VideoFindings({ sessionId, active }: { sessionId: string; active: boolean }) {
+  const [items, setItems] = useState<TimelineItem[] | null>(null);
+  const [offset, setOffset] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setItems((await api.timeline(sessionId)).items);
+    } catch (e) {
+      setError(e instanceof LiveApiError ? e.message : String(e));
+    }
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (!active) void load();
+  }, [active, load]);
+
+  const onFile = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      const payload: unknown = JSON.parse(await file.text());
+      importAnalysis(payload, file.name); // same checks as the sample-dashboard import, before sending
+      const out = await api.importVideo(sessionId, payload, parseOffset(offset));
+      setNotice(
+        `Attached ${out.imported} items from recording ${out.recording_id}. ` +
+          (out.aligned
+            ? "Placed on session time using your offset."
+            : "No offset: times are recording time and marked unaligned."),
+      );
+      await load();
+    } catch (e) {
+      setError(
+        e instanceof AnalysisImportError
+          ? `Not a valid video analysis: ${e.message}`
+          : e instanceof SyntaxError
+            ? "Not a valid video analysis: the file is not JSON."
+            : e instanceof LiveApiError || e instanceof Error
+              ? e.message
+              : String(e),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const summary = useMemo(() => videoSummaryOf(items), [items]);
+
+  return (
+    <section className="rv-card rv-video">
+      <div className="rv-card-head">
+        <h2>Recorded video analysis</h2>
+        {summary && (
+          <span className="rv-dim">
+            {summary.counts.suggest_followup} suggest follow-up · {summary.counts.no_pattern} no pattern ·{" "}
+            {summary.counts.insufficient_evidence} insufficient evidence · {summary.events} video events
+          </span>
+        )}
+      </div>
+      <p className="rv-dim rv-small">
+        Attach the JSON from <code>experiments/fusion/analyze_video.py</code>. It adds a follow-up status per
+        answer from timing, head and gaze; it is not a score and does not change the live results.
+      </p>
+      <div className="rv-video-import">
+        <label className="rv-video-offset">
+          Offset seconds (optional)
+          <input
+            type="number"
+            step="0.1"
+            value={offset}
+            placeholder="unknown"
+            disabled={active || busy}
+            onChange={(e) => setOffset(e.target.value)}
+            title="Session time = recording time + offset. Leave empty if unknown."
+          />
+        </label>
+        <label className={`rv-btn ${active || busy ? "rv-btn-disabled" : ""}`}>
+          {busy ? "Importing…" : summary ? "Replace video analysis" : "Import video analysis"}
+          <input
+            type="file"
+            accept="application/json,.json"
+            hidden
+            disabled={active || busy}
+            onChange={(e) => {
+              void onFile(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        {active && <span className="rv-dim rv-small">Stop listening first; video findings attach to a stopped interview.</span>}
+      </div>
+      {notice && <p className="rv-video-notice">{notice}</p>}
+      {error && <p className="rv-video-error">{error}</p>}
+      {summary && (
+        <>
+          {summary.unaligned && (
+            <p className="rv-dim rv-small">
+              Times below are recording time ({summary.recordings.join(", ")}), not aligned to this session.
+            </p>
+          )}
+          <ol className="rv-video-list">
+            {summary.findings.map((f) => (
+              <li key={f.questionId} className="rv-video-item">
+                <header>
+                  <span className={`rv-vstatus ${VIDEO_TONE[f.status]}`}>{f.statusLabel}</span>
+                  <strong>{f.questionText ?? f.questionId}</strong>
+                  {f.start !== null && (
+                    <span className="rv-mono rv-dim">
+                      {fmtClock(f.start)}
+                      {f.end !== null ? `–${fmtClock(f.end)}` : ""}
+                    </span>
+                  )}
+                </header>
+                <ul className="rv-video-conds">
+                  {f.conditions.map((c) => (
+                    <li key={c.name} className={`rv-vcond rv-vcond-${c.status}`}>
+                      <b>{c.label}</b>
+                      {!c.required && <span className="rv-dim"> (context only)</span>}: {c.explanation}
+                    </li>
+                  ))}
+                </ul>
+                {f.brief && (
+                  <div className="rv-followups">
+                    <p className="rv-kicker">Reviewer brief</p>
+                    {f.brief.summary && <p>{f.brief.summary}</p>}
+                    {f.brief.questions.map((q) => (
+                      <p key={q} className="rv-fq">
+                        {q}
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </section>
+  );
+}
+
 // ------------------------------------------------------------------ session page
 
 function SessionPage({ id, onConnected }: { id: string; onConnected: (c: boolean) => void }) {
@@ -768,6 +927,8 @@ function SessionPage({ id, onConnected }: { id: string; onConnected: (c: boolean
           );
         })}
       </section>
+
+      <VideoFindings sessionId={session.session_id} active={session.status === "active" || session.status === "stopping"} />
 
       <section className="rv-card">
         <div className="rv-card-head">
