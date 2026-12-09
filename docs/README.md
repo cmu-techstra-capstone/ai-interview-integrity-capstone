@@ -24,6 +24,7 @@ run it. Then use this page to find the detail you need.
 | [contracts/live-model-result.v1.md](contracts/live-model-result.v1.md) | Frozen result contract between helper and UI |
 | [evidence-contract.md](evidence-contract.md) | Shape of reviewable evidence signals |
 | [followup-pattern.md](followup-pattern.md) | Post-interview follow-up rule (video + timing research) |
+| [video-analysis-runbook.md](video-analysis-runbook.md) | Analyse a recording and attach the findings to a stopped live session |
 | [stt-decision.md](stt-decision.md) | Speech-to-text choice and why hosted providers are off |
 | [docker.md](docker.md) | Container usage |
 
