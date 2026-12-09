@@ -9,6 +9,7 @@ import {
   bridgeCaptureStart,
   bridgeCaptureStatus,
   bridgeCaptureStop,
+  bridgeLiveBaselineStart,
 } from "./captureBridge";
 
 export function useLiveCapture() {
@@ -64,6 +65,23 @@ export function useLiveCapture() {
     setBusy(false);
   }, []);
 
+  const startBaseline = useCallback(async () => {
+    const sessionId = snapshot.sessionId ?? snapshot.reviewSessionId;
+    if (!sessionId) {
+      setErrorMessage("Start listening before anchoring the baseline.");
+      return;
+    }
+    setBusy(true);
+    setErrorMessage(null);
+    const result = await bridgeLiveBaselineStart(sessionId);
+    if (result.ok) {
+      setSnapshot((prev) => ({ ...prev, live: result.live }));
+    } else {
+      setErrorMessage(result.error.message);
+    }
+    setBusy(false);
+  }, [snapshot.sessionId, snapshot.reviewSessionId]);
+
   const resetLocal = useCallback(() => {
     setConsentConfirmed(false);
     setErrorMessage(null);
@@ -78,6 +96,7 @@ export function useLiveCapture() {
     busy,
     start,
     stop,
+    startBaseline,
     refresh,
     resetLocal,
   };

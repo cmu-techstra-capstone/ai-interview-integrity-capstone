@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     text_revision INTEGER NOT NULL DEFAULT 0,
     quality_warnings TEXT NOT NULL DEFAULT '[]',
     error_code TEXT,
-    error_message TEXT
+    error_message TEXT,
+    baseline_started_seconds REAL
 );
 CREATE TABLE IF NOT EXISTS segments (
     session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
@@ -130,6 +131,10 @@ def _migrate(db: sqlite3.Connection) -> None:
     if rcols and "score_type" not in rcols:
         db.execute("ALTER TABLE results ADD COLUMN score_type TEXT")
 
+    scols = {r["name"] for r in db.execute("PRAGMA table_info(sessions)")}
+    if scols and "baseline_started_seconds" not in scols:
+        db.execute("ALTER TABLE sessions ADD COLUMN baseline_started_seconds REAL")
+
     cols = {r["name"] for r in db.execute("PRAGMA table_info(segments)")}
     if cols and "ordinal" not in cols:
         db.execute("ALTER TABLE segments ADD COLUMN ordinal INTEGER NOT NULL DEFAULT 0")
@@ -207,6 +212,7 @@ class SessionRepository:
         allowed = {
             "status", "stopped_at", "interrupted_reason", "stt_status", "stt_message",
             "audio_seconds", "quality_warnings", "error_code", "error_message",
+            "baseline_started_seconds",
         }
         bad = set(fields) - allowed
         if bad:

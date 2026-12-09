@@ -654,6 +654,8 @@
 
 /* ---- Simplified live view ---- */
 .ii-block-btn { width: 100%; padding: 10px 12px; font-size: 14px; font-weight: 600; }
+.ii-baseline-controls { margin-top: 10px; display: grid; gap: 6px; }
+.ii-baseline-note { margin: 0; font-size: 12px; line-height: 1.35; color: var(--ii-muted, #5b6b7c); }
 .ii-capture .ii-consent { margin: 8px 0 10px; }
 .ii-live-dot {
   display: inline-block; width: 7px; height: 7px; border-radius: 50%;

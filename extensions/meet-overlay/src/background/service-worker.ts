@@ -554,6 +554,26 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendRes
     return true;
   }
 
+  if (message.type === MessageType.LIVE_SESSION_BASELINE_START) {
+    void (async () => {
+      const client = new LocalApiClient(await loadApiConfig());
+      const result = await client.liveBaselineStart(message.sessionId);
+      if (result.ok && captureSession.snapshot.sessionId === message.sessionId) {
+        setSession({
+          ...captureSession,
+          snapshot: {
+            ...captureSession.snapshot,
+            live: result.live,
+          },
+        });
+      }
+      sendResponse(
+        result.ok ? { ok: true, kind: "live_session", live: result.live } : { ok: false, error: result.error },
+      );
+    })();
+    return true;
+  }
+
   if (message.type === MessageType.LIVE_SESSION_DELETE) {
     void (async () => {
       if (isCaptureActive(captureSession) && captureSession.snapshot.sessionId === message.sessionId) {

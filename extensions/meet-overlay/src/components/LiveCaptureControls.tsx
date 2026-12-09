@@ -9,9 +9,12 @@ type Props = {
   snapshot: CaptureSnapshot;
   errorMessage: string | null;
   busy: boolean;
+  baselineStartedSeconds?: number | null;
+  baselineEligibleComplete?: number;
   onConsentChange: (checked: boolean) => void;
   onStart: () => void;
   onStop: () => void;
+  onStartBaseline?: () => void;
 };
 
 const ACTIVE = new Set<string>([
@@ -34,14 +37,18 @@ export function LiveCaptureControls({
   snapshot,
   errorMessage,
   busy,
+  baselineStartedSeconds = null,
+  baselineEligibleComplete = 0,
   onConsentChange,
   onStart,
   onStop,
+  onStartBaseline,
 }: Props) {
   const active = ACTIVE.has(snapshot.status);
   const problem = PROBLEM.has(snapshot.status);
   const canStart = !busy && !active && consentConfirmed;
   const label = active ? "Listening" : problem ? captureStatusLabel(snapshot.status) : "Not listening";
+  const baselineAnchored = baselineStartedSeconds != null;
 
   return (
     <section className="ii-section ii-capture" aria-label="Live audio">
@@ -82,6 +89,25 @@ export function LiveCaptureControls({
         >
           Start listening
         </button>
+      )}
+
+      {active && onStartBaseline && (
+        <div className="ii-baseline-controls">
+          <button
+            type="button"
+            className="ii-secondary ii-block-btn"
+            onClick={onStartBaseline}
+            disabled={busy}
+            title="Ignore greetings and mic checks before this moment when learning usual delivery"
+          >
+            {baselineAnchored ? "Restart baseline from now" : "Start baseline learning"}
+          </button>
+          <p className="ii-baseline-note">
+            {baselineAnchored
+              ? `Baseline anchored at ${baselineStartedSeconds?.toFixed(0)}s · ${baselineEligibleComplete} substantive answer(s)`
+              : `Auto baseline (skips greetings) · ${baselineEligibleComplete} substantive answer(s)`}
+          </p>
+        </div>
       )}
 
       {(errorMessage || (problem && snapshot.message)) && (

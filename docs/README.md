@@ -10,6 +10,7 @@ run it. Then use this page to find the detail you need.
 | [HANDOFF.md](HANDOFF.md) | Current status in one page: what works, what's verified, open decisions |
 | [PROJECT_STATE.md](PROJECT_STATE.md) | Full technical state and history (long; the change log lives here) |
 | [architecture.md](architecture.md) | System design and modules |
+| [model-integration.md](model-integration.md) | How to train/load HANSEN/ALLSSTAR bundles; Aditi stub contract |
 | [signal-score-tuning.md](signal-score-tuning.md) | How the live 0–9 score works, how it was tuned, its limits |
 | [decisions.md](decisions.md) | Open and settled design decisions |
 

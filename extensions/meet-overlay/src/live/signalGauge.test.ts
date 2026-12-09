@@ -27,7 +27,7 @@ describe("describeGauge", () => {
       ...base,
       answers: [{ answer_index: 0, start_seconds: 0, end_seconds: 5, status: "waiting", reason: "building_baseline" }],
     });
-    expect(vm.waitingText).toMatch(/usual delivery \(1\/4 answers\)/);
+    expect(vm.waitingText).toMatch(/usual delivery from substantive answers \(1\/4 answers\)/);
   });
 
   it("never moves the needle for a non-scored status even if a score leaks through", () => {

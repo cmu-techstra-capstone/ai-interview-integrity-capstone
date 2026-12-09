@@ -110,6 +110,27 @@ export async function bridgeLiveSessionGet(
   return { ok: false, error: { code: "backend_unavailable", message: "Could not read the stored session" } };
 }
 
+export async function bridgeLiveBaselineStart(
+  sessionId: string,
+): Promise<{ ok: true; live: LiveSessionPayload } | { ok: false; error: BridgeError }> {
+  try {
+    const res = await send<ExtensionResponse>({
+      type: MessageType.LIVE_SESSION_BASELINE_START,
+      sessionId,
+    });
+    if (res && "ok" in res && res.ok && "kind" in res && res.kind === "live_session") {
+      return { ok: true, live: res.live };
+    }
+    if (res && "ok" in res && res.ok === false) return { ok: false, error: res.error };
+  } catch {
+    /* fall through */
+  }
+  return {
+    ok: false,
+    error: { code: "backend_unavailable", message: "Could not start baseline learning" },
+  };
+}
+
 async function simpleSessionAction(
   type: typeof MessageType.LIVE_SESSION_DELETE | typeof MessageType.OPEN_DASHBOARD,
   sessionId: string,
