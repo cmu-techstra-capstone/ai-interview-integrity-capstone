@@ -49,6 +49,9 @@ class LiveSession:
     target_sample_rate: int = 16000
     stt_name: str | None = None
     consent_confirmed: bool = False
+    # Session-audio seconds when the interviewer clicked "Start baseline". None = auto
+    # mode (substantive answers from t=0). Answers before this mark are not baseline-eligible.
+    baseline_started_seconds: float | None = None
     status: str = "active"  # active | stopping | stopped | error
     stt_status: str = "idle"  # idle | ready | unavailable | failed | transcribing
     stt_message: str | None = None
@@ -211,6 +214,7 @@ class LiveSession:
             "sample_rate": self.target_sample_rate,
             "session_audio_seconds": round(self.session_audio_seconds, 3),
             "next_expected_sequence": self.next_expected_sequence,
+            "baseline_started_seconds": self.baseline_started_seconds,
             "transcript_segments": [s.to_dict() for s in self.transcript_segments],
             "audio_feature_summary": dict(self.audio_feature_summary),
             "quality_warnings": list(self.quality_warnings),

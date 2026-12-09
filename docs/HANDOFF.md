@@ -56,3 +56,11 @@ How to set up and run everything: see the main [README](../README.md).
 - The extension uses the deprecated `ScriptProcessorNode`; move to `AudioWorkletNode` before Chrome removes it.
 - The hosted dashboard's offline message suggests a helper command that the helper refuses for
   non-local origins; it should point to `http://127.0.0.1:5173` instead.
+
+## Handover additions (baseline + models)
+
+- Live baseline now skips greetings / mic checks and supports an optional **Start baseline
+  learning** control in the Meet panel (`POST /v1/live/sessions/{id}/baseline/start`).
+- Research model plug-in steps: [model-integration.md](model-integration.md). Licensed
+  HANSEN/ALLSSTAR weights are **not** bundled; Aditi remains a typed stub until her adapter lands.
+- CI: `.github/workflows/ci.yml` runs pytest + Meet overlay + dashboard tests.

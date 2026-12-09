@@ -17,7 +17,7 @@ export type GaugeViewModel = {
 const BAND_LABEL = { low: "Low", second_look: "Worth a second look", high: "High" } as const;
 
 const WAITING_TEXT: Record<string, string> = {
-  building_baseline: "Learning this candidate's usual delivery",
+  building_baseline: "Learning usual delivery from substantive answers",
   answer_in_progress: "Candidate is still answering",
   no_measurable_signals: "Not enough speech to measure",
 };

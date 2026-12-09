@@ -17,6 +17,7 @@ export const MessageType = {
   CAPTURE_STATUS_EVENT: "II_CAPTURE_STATUS_EVENT",
   /** Stored session read / delete / dashboard deep link (proxied by the service worker). */
   LIVE_SESSION_GET: "II_LIVE_SESSION_GET",
+  LIVE_SESSION_BASELINE_START: "II_LIVE_SESSION_BASELINE_START",
   LIVE_SESSION_DELETE: "II_LIVE_SESSION_DELETE",
   OPEN_DASHBOARD: "II_OPEN_DASHBOARD",
   /** Internal: service worker → offscreen document */
@@ -65,6 +66,7 @@ export type ExtensionMessage =
   | { type: typeof MessageType.CAPTURE_STATUS }
   | { type: typeof MessageType.CAPTURE_STATUS_EVENT; snapshot: CaptureSnapshot }
   | { type: typeof MessageType.LIVE_SESSION_GET; sessionId: string }
+  | { type: typeof MessageType.LIVE_SESSION_BASELINE_START; sessionId: string }
   | { type: typeof MessageType.LIVE_SESSION_DELETE; sessionId: string }
   | { type: typeof MessageType.OPEN_DASHBOARD; sessionId: string }
   | { type: typeof MessageType.OFFSCREEN_START; streamId: string; tabId: number }

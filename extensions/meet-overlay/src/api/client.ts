@@ -161,6 +161,15 @@ export class LocalApiClient {
     return this.liveRequest("GET", `/v1/live/sessions/${encodeURIComponent(sessionId)}`, signal);
   }
 
+  /** Anchor baseline learning at the current session-audio time. */
+  async liveBaselineStart(sessionId: string, signal?: AbortSignal): Promise<LiveApiResult> {
+    return this.liveRequest(
+      "POST",
+      `/v1/live/sessions/${encodeURIComponent(sessionId)}/baseline/start`,
+      signal,
+    );
+  }
+
   /** Report that capture was lost. The backend keeps saved results and never resumes capture. */
   async liveInterrupt(sessionId: string, reason: string, signal?: AbortSignal): Promise<LiveApiResult> {
     return this.liveRequest(

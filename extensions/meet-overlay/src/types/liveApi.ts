@@ -142,6 +142,15 @@ export type LiveSignalScore = {
   note: string;
 };
 
+export type LiveBaselineInfo = {
+  started_seconds: number | null;
+  mode: "auto" | "anchored" | string;
+  eligible_complete: number;
+  excluded_complete: number;
+  min_baseline_answers: number;
+  note: string;
+};
+
 export type LiveSessionPayload = {
   session_id: string;
   status: string;
@@ -151,6 +160,8 @@ export type LiveSessionPayload = {
   sample_rate?: number;
   session_audio_seconds?: number;
   next_expected_sequence?: number;
+  baseline_started_seconds?: number | null;
+  baseline?: LiveBaselineInfo;
   transcript_segments: LiveTranscriptSegment[];
   signal_score?: LiveSignalScore;
   audio_feature_summary?: Record<string, unknown>;

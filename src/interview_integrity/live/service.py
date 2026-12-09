@@ -21,7 +21,7 @@ import time
 from typing import Any
 
 from .analysis import AnalysisScheduler, AnalysisTarget, build_results_view
-from .answer_features import answers_view
+from .answer_features import answers_view, baseline_summary
 from .signal_score import session_signal, session_summary
 from .repository import SessionRepository
 from .session import LiveSession
@@ -85,6 +85,34 @@ class LiveService:
         self.repo.create_session(
             session_id=session.session_id, stt_name=session.stt_name, sample_rate=session.target_sample_rate
         )
+
+    def start_baseline(self, session_id: str, live: LiveSession | None = None) -> dict[str, Any]:
+        """Mark the current session-audio time as the start of baseline learning.
+
+        Answers that began before this mark are excluded from the self-baseline pool
+        (greetings / mic checks may still be filtered even without an anchor).
+        """
+        row = self.repo.session_row(session_id)
+        if row is None:
+            raise ServiceError("session_not_found", "Unknown session", 404)
+        if row["status"] != "active":
+            raise ServiceError(
+                "session_not_active",
+                "Baseline can only be started while the live session is active",
+                409,
+            )
+        if live is None:
+            raise ServiceError(
+                "session_not_live",
+                "Baseline start needs the in-memory live session (helper must still be capturing)",
+                409,
+            )
+        if live.session_id != session_id:
+            raise ServiceError("session_mismatch", "Live session id mismatch", 400)
+        mark = round(float(live.session_audio_seconds), 3)
+        live.baseline_started_seconds = mark
+        self.repo.update_session(session_id, baseline_started_seconds=mark)
+        return self.payload(session_id, live=live) or {}
 
     def sync(self, session: LiveSession) -> None:
         """Persist everything new since the last sync, then queue analysis (non-blocking)."""
@@ -178,8 +206,16 @@ class LiveService:
         evidence = self.repo.list_evidence(session_id)
         audio_windows = [e for e in evidence if e["kind"] == "audio_window"]
         open_ = live is not None and row["status"] == "active"
+        baseline_started = (
+            live.baseline_started_seconds
+            if open_ and live is not None
+            else row.get("baseline_started_seconds")
+        )
         answers = answers_view(
-            segments, now_seconds=live.session_audio_seconds if open_ else None, session_open=open_
+            segments,
+            now_seconds=live.session_audio_seconds if open_ else None,
+            session_open=open_,
+            baseline_started_seconds=baseline_started,
         )
         return {
             "session_id": session_id,
@@ -196,6 +232,8 @@ class LiveService:
             "sample_rate": row["sample_rate"],
             "session_audio_seconds": round(live.session_audio_seconds, 3) if open_ else row["audio_seconds"],
             "next_expected_sequence": live.next_expected_sequence if open_ else None,
+            "baseline_started_seconds": baseline_started,
+            "baseline": baseline_summary(answers, baseline_started_seconds=baseline_started),
             "transcript_segments": segments,
             # Answers split by silence + within-answer delivery measurements, compared
             # with the candidate's own other answers. Measurements only, not a score.
@@ -245,6 +283,7 @@ class LiveService:
                                 self.repo.list_segments(r["session_id"]),
                                 now_seconds=None,
                                 session_open=False,
+                                baseline_started_seconds=r.get("baseline_started_seconds"),
                             )
                         )
                     ),

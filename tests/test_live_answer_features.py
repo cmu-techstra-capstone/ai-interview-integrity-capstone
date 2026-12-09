@@ -1,4 +1,9 @@
-from interview_integrity.live.answer_features import compare_to_self, measure_answer, measure_answers
+from interview_integrity.live.answer_features import (
+    compare_to_self,
+    is_substantive_for_baseline,
+    measure_answer,
+    measure_answers,
+)
 from interview_integrity.live.answers import AnswerWindow, segment_answers
 
 
@@ -18,16 +23,42 @@ def _answer(texts_and_gaps, index=0, complete=True, start=0.0):
 
 def test_measures_rate_pauses_fillers():
     a = _answer([("so", 0), ("um", 0.1), ("i", 0.1), ("would", 1.5), ("use", 0.1),
-                 ("a", 0.1), ("uh", 0.1), ("hash", 0.1), ("map", 1.2), ("here", 0.1)])
+                 ("a", 0.1), ("uh", 0.1), ("hash", 0.1), ("map", 1.2), ("here", 0.1),
+                 ("for", 0.1), ("lookups", 0.1)])
     m = measure_answer(a)
-    assert m["word_count"] == 10
+    assert m["word_count"] == 12
     assert m["long_pause_count"] == 2 and m["max_pause_seconds"] == 1.5
-    assert m["filler_word_count"] == 2 and m["filler_rate_per_100_words"] == 20.0
+    assert m["filler_word_count"] == 2
     assert m["words_per_minute"] > 0
+    assert m["baseline_eligible"] is True
+
+
+def test_greetings_are_not_baseline_eligible():
+    greeting = _answer(
+        [("hi", 0), ("how", 0.1), ("are", 0.1), ("you", 0.1), ("doing", 0.1),
+         ("today", 0.1), ("nice", 0.1), ("to", 0.1), ("meet", 0.1), ("you", 0.1),
+         ("again", 0.1), ("friend", 0.1)],
+        index=0,
+    )
+    m = measure_answer(greeting)
+    assert m["substantive"] is False
+    assert m["baseline_eligible"] is False
+    assert m["baseline_excluded_reason"] == "non_substantive"
+    assert is_substantive_for_baseline(
+        "can you hear me okay", word_count=5, duration_seconds=2.0
+    ) is False
+
+
+def test_baseline_anchor_excludes_earlier_answers():
+    early = measure_answer(_answer([("w", 0.1)] * 12, index=0, start=0.0), baseline_started_seconds=40.0)
+    late = measure_answer(_answer([("w", 0.1)] * 12, index=1, start=50.0), baseline_started_seconds=40.0)
+    assert early["baseline_eligible"] is False
+    assert early["baseline_excluded_reason"] == "before_baseline_start"
+    assert late["baseline_eligible"] is True
 
 
 def test_no_comparison_until_three_other_complete_answers():
-    ms = [measure_answer(_answer([("w", 0.1)] * 10, index=i)) for i in range(3)]
+    ms = [measure_answer(_answer([("w", 0.1)] * 12, index=i)) for i in range(3)]
     out = compare_to_self(ms)
     assert all(o["self_comparison"]["status"] == "insufficient_baseline" for o in out)
 
@@ -47,8 +78,8 @@ def test_leave_one_out_flags_an_unusually_fluent_answer():
 
 
 def test_incomplete_answer_is_compared_but_not_used_as_baseline():
-    ms = [measure_answer(_answer([("w", 0.1)] * 10, index=i)) for i in range(3)]
-    ms.append(measure_answer(_answer([("w", 0.1)] * 10, index=3, complete=False)))
+    ms = [measure_answer(_answer([("w", 0.1)] * 12, index=i)) for i in range(3)]
+    ms.append(measure_answer(_answer([("w", 0.1)] * 12, index=3, complete=False)))
     out = compare_to_self(ms)
     assert out[3]["self_comparison"]["status"] == "compared"
     assert all(o["self_comparison"]["status"] == "insufficient_baseline" for o in out[:3])

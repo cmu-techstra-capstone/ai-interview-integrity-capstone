@@ -361,9 +361,16 @@ export function OverlayApp({ onClose, startOpen = false }: OverlayAppProps) {
                 snapshot={live.snapshot}
                 errorMessage={live.errorMessage}
                 busy={live.busy}
+                baselineStartedSeconds={
+                  (storedSession.stored ?? live.snapshot.live)?.baseline_started_seconds ?? null
+                }
+                baselineEligibleComplete={
+                  (storedSession.stored ?? live.snapshot.live)?.baseline?.eligible_complete ?? 0
+                }
                 onConsentChange={live.setConsentConfirmed}
                 onStart={() => void live.start()}
                 onStop={() => void live.stop()}
+                onStartBaseline={() => void live.startBaseline()}
               />
               <SignalGauge signal={(storedSession.stored ?? live.snapshot.live)?.signal_score} />
               <LiveFollowUp signal={(storedSession.stored ?? live.snapshot.live)?.signal_score} />

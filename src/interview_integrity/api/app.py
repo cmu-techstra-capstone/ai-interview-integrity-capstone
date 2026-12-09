@@ -344,6 +344,25 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
             return client_error("session_not_found", "Unknown live session", status_code=404)
         return JSONResponse(status_code=200, content={"ok": True, "live": live})
 
+    @app.post("/v1/live/sessions/{session_id}/baseline/start")
+    def live_baseline_start(session_id: str) -> JSONResponse:
+        """Anchor baseline learning at the current session-audio time (interviewer control)."""
+        store: LiveSessionStore = app.state.live_store
+        try:
+            session = store.get(session_id)
+        except LiveSessionError as exc:
+            return client_error(exc.code, exc.message, status_code=404 if exc.code == "session_not_found" else 400)
+        try:
+            live = _service().start_baseline(session_id, live=session)
+        except ServiceError as exc:
+            return _service_error(exc)
+        log.info(
+            "live baseline started id=%s at=%.3fs",
+            session_id,
+            float(live.get("baseline_started_seconds") or 0.0),
+        )
+        return JSONResponse(status_code=200, content={"ok": True, "live": live})
+
     @app.get("/v1/live/sessions/{session_id}/timeline")
     def live_timeline(session_id: str) -> JSONResponse:
         timeline = _service().timeline(session_id)

@@ -586,6 +586,24 @@ def test_payload_exposes_uncalibrated_signal_score(client):
     assert sig["calibrated"] is False and sig["status"] == "waiting" and sig["current"] is None
 
 
+def test_baseline_start_anchors_session_audio_time(client):
+    sid = _start(client)
+    _feed(client, sid, 3)
+    before = client.get(f"/v1/live/sessions/{sid}").json()["live"]
+    assert before["baseline"]["mode"] == "auto"
+    assert before["baseline_started_seconds"] is None
+    res = client.post(f"/v1/live/sessions/{sid}/baseline/start")
+    assert res.status_code == 200
+    live = res.json()["live"]
+    assert live["baseline"]["mode"] == "anchored"
+    assert live["baseline_started_seconds"] == live["session_audio_seconds"]
+    # Survives stop + reload from SQLite.
+    client.post(f"/v1/live/sessions/{sid}/stop")
+    again = client.get(f"/v1/live/sessions/{sid}").json()["live"]
+    assert again["baseline_started_seconds"] == live["baseline_started_seconds"]
+    assert again["baseline"]["mode"] == "anchored"
+
+
 def test_session_list_carries_signal_summary(settings):
     c = _client(settings, words=MANY_WORDS)
     sid = _start(c)
