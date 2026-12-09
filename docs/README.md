@@ -7,6 +7,7 @@ run it. Then use this page to find the detail you need.
 
 | Doc | What it covers |
 |---|---|
+| [handover/](handover/README.md) | Handover documents for Techstra (Word): setup, code guide, operations, data and licensing |
 | [HANDOFF.md](HANDOFF.md) | Current status in one page: what works, what's verified, open decisions |
 | [PROJECT_STATE.md](PROJECT_STATE.md) | Full technical state and history (long; the change log lives here) |
 | [architecture.md](architecture.md) | System design and modules |
