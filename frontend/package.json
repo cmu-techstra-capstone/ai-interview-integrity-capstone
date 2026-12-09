@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "build:standalone": "npm run build && node scripts/build-preview.mjs",
-    "test": "rm -rf .test-build && esbuild src/videoAnalysis.test.ts src/live/liveSessions.test.ts src/review/analysis.test.ts --bundle --platform=node --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning && node --test .test-build/*.mjs .test-build/live/*.mjs .test-build/review/*.mjs",
+    "test": "rm -rf .test-build && esbuild src/videoAnalysis.test.ts src/live/liveSessions.test.ts src/review/analysis.test.ts src/review/video.test.ts --bundle --platform=node --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning && node --test .test-build/*.mjs .test-build/live/*.mjs .test-build/review/*.mjs",
     "deploy": "npm run build && npx --yes wrangler@latest deploy"
   },
   "dependencies": {

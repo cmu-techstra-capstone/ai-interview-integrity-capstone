@@ -2,8 +2,9 @@
 
 How to turn one recorded interview into follow-up findings and attach them to a stopped live
 session. Verified end to end on 2026-12-09 against `feature/handover-baseline-ci` (`4c998ee`) with a
-7.5-minute self-recorded interview: 6/6 questions located, 6 follow-up results and 49 look-away
-events attached through the running helper.
+7.5-minute self-recorded interview: 6/6 questions located, and 6 follow-up results plus 49 video
+events attached to a stopped session through the running helper, both by `curl` and from the
+dashboard (import, bad-file rejection, re-import with an offset, reload).
 
 The output is a review aid. It never contains a score, a probability or a verdict.
 
@@ -59,7 +60,13 @@ With a speaker-labelled transcript instead, replace `--questions …` with
 ## 4. Attach to a stopped live session
 
 The helper accepts the JSON only after the session has stopped (an active session returns `409`).
-With the helper running (`scripts/start-helper.sh <extension-id>`):
+
+**In the dashboard** (helper and `npm run dev` running): open the interview at
+`http://127.0.0.1:5173/#/live/<session_id>`, scroll to **Recorded video analysis**, optionally enter an
+offset, and choose the JSON with **Import video analysis**. The card then lists each answer's status,
+its conditions and any accepted reviewer brief. The file is checked in the browser before it is sent.
+
+**From the command line**, with the helper running (`scripts/start-helper.sh <extension-id>`):
 
 ```bash
 H=http://127.0.0.1:8765
@@ -77,18 +84,15 @@ curl -s "$H/v1/live/sessions/<session_id>/timeline"   # items with "source": "vi
 - Re-importing the same `recording_id` replaces only that recording's findings; live results and
   their history are never changed.
 
-## 5. View in the dashboard
+## 5. Where the findings appear
 
-- **Sample dashboard** (`http://127.0.0.1:5173/#/interviews`): **Import video analysis** loads the JSON
-  in the browser for a quick look. Nothing is saved to the helper.
-- **Real interviews** (`#/live/<session_id>`): see known gap below.
+- **Real interviews** (`#/live/<session_id>`): the **Recorded video analysis** card shows the stored
+  findings after every reload, with counts per status and the number of video events.
+- **Sample dashboard** (`#/interviews`): its **Import video analysis** button loads a JSON in the
+  browser only, for a quick look without a helper. Nothing is saved.
 
-## Known gap (2026-12-09)
-
-The stopped-session import screen with an offset field (`frontend/src/live/LivePage.tsx`) is no
-longer routed: `#/live` now renders `review/ReviewApp.tsx`, which neither offers the import nor
-shows `video_import` timeline items. Until that is wired, use the `curl` step above to attach
-findings and the API timeline (or the sample dashboard) to inspect them.
+`frontend/src/live/LivePage.tsx` holds the earlier import screen and is no longer routed; the card in
+`review/ReviewApp.tsx` replaces it.
 
 ## Troubleshooting
 
